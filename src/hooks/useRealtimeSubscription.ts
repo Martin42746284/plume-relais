@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { RealtimeChannel } from '@supabase/supabase-js';
-import { supabase } from '../../utils/supabase';
+import { supabase } from '../utils/supabase';
 
 export const useRealtimeSubscription = (
   table: string,

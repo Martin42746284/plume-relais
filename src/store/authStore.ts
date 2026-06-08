@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { supabase } from '../../utils/supabase';
+import { supabase } from '../utils/supabase';
 import type { User } from '@supabase/supabase-js';
 
 interface UserProfile {
