@@ -1,105 +1,73 @@
-import { useEffect } from 'react';
-import { View, StyleSheet, Animated } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { colors, spacing, borderRadius } from '../styles/theme';
 
 interface SkeletonLoaderProps {
   width?: number | string;
-  height?: number | string;
+  height?: number;
   borderRadius?: number;
   style?: any;
 }
 
-export const SkeletonLoader = ({
+export function SkeletonLoader({
   width = '100%',
-  height = 20,
-  borderRadius = 4,
+  height = 16,
+  borderRadius: radius = borderRadius.md,
   style,
-}: SkeletonLoaderProps) => {
-  const shimmer = new Animated.Value(0);
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(shimmer, {
-          toValue: 1,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-        Animated.timing(shimmer, {
-          toValue: 0,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-  }, [shimmer]);
-
-  const opacity = shimmer.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.3, 0.7],
-  });
-
+}: SkeletonLoaderProps) {
   return (
-    <Animated.View
+    <View
       style={[
         styles.skeleton,
         {
           width,
           height,
-          borderRadius,
-          opacity,
+          borderRadius: radius,
         },
         style,
       ]}
     />
   );
-};
-
-interface SkeletonCardProps {
-  count?: number;
-  gap?: number;
 }
 
-export const SkeletonCard = ({ count = 3, gap = 8 }: SkeletonCardProps) => {
+// Skeleton card for story lists
+export function StoryCardSkeleton() {
   return (
     <View style={styles.card}>
-      <SkeletonLoader height={24} width="60%" style={{ marginBottom: gap }} />
-      {Array.from({ length: count }).map((_, i) => (
-        <SkeletonLoader
-          key={i}
-          height={16}
-          width={i === count - 1 ? '80%' : '100%'}
-          style={{ marginBottom: gap }}
-        />
-      ))}
+      <SkeletonLoader width="80%" height={20} style={styles.mb12} />
+      <SkeletonLoader width="40%" height={14} style={styles.mb16} />
+      <SkeletonLoader width="30%" height={14} />
     </View>
   );
-};
-
-interface SkeletonListProps {
-  itemCount?: number;
-  gap?: number;
 }
 
-export const SkeletonList = ({ itemCount = 5, gap = 12 }: SkeletonListProps) => {
+// Skeleton for contributions list
+export function ContributionSkeleton() {
   return (
-    <View style={{ gap }}>
-      {Array.from({ length: itemCount }).map((_, i) => (
-        <SkeletonCard key={i} count={2} gap={gap} />
-      ))}
+    <View style={styles.card}>
+      <SkeletonLoader width="60%" height={16} style={styles.mb8} />
+      <SkeletonLoader width="100%" height={14} style={styles.mb4} />
+      <SkeletonLoader width="100%" height={14} style={styles.mb12} />
+      <SkeletonLoader width="40%" height={12} />
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   skeleton: {
-    backgroundColor: '#e5e7eb',
+    backgroundColor: colors.neutral[200],
+    borderRadius: borderRadius.md,
+    overflow: 'hidden',
   },
   card: {
-    backgroundColor: '#fff',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 8,
+    backgroundColor: colors.neutral.white,
+    borderRadius: borderRadius.lg,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: colors.neutral[200],
   },
+  mb4: { marginBottom: spacing.xs },
+  mb8: { marginBottom: spacing.sm },
+  mb12: { marginBottom: spacing.md },
+  mb16: { marginBottom: spacing.lg },
 });

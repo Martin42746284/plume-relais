@@ -16,17 +16,17 @@ export const ContributionStats = ({
       <StatItem
         label="Contributions"
         value={contributionCount.toString()}
-        icon="✏️"
+        icon=""
       />
       <StatItem
         label="Votes Cast"
         value={totalVotes.toString()}
-        icon="🗳️"
+        icon=""
       />
       <StatItem
         label="Participants"
         value={participantCount.toString()}
-        icon="👥"
+        icon=""
       />
     </View>
   );

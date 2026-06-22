@@ -1,22 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  ActivityIndicator,
   Modal,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
 import { useStoryStore } from '../../store/storyStore';
+import { useToastStore } from '../../store/toastStore';
+import { colors, spacing, borderRadius, typography } from '../../styles/theme';
+import { Button } from '../../components/Button';
+import { FormInput } from '../../components/FormInput';
 
 export default function CreateStoryScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
   const { createStory, loading } = useStoryStore();
+  const { addToast } = useToastStore();
 
   const [title, setTitle] = useState('');
   const [openingParagraph, setOpeningParagraph] = useState('');
@@ -24,40 +27,44 @@ export default function CreateStoryScreen() {
   const [maxContributions, setMaxContributions] = useState('10');
   const [totalDuration, setTotalDuration] = useState('3600');
   const [displayMode, setDisplayMode] = useState<'full' | 'blind'>('full');
-  const [error, setError] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Fixed turn duration (10 minutes) - managed manually by creator
   const TURN_DURATION = 600;
 
   const handleCreate = async () => {
-    setError('');
+    const newErrors: Record<string, string> = {};
 
     if (!title.trim()) {
-      setError('Please enter a story title');
-      return;
+      newErrors.title = 'Please enter a story title';
     }
 
     if (!openingParagraph.trim()) {
-      setError('Please enter an opening paragraph');
-      return;
+      newErrors.openingParagraph = 'Please enter an opening paragraph';
     }
 
     if (!user?.id) {
-      setError('You must be logged in');
+      addToast('You must be logged in', 'error');
+      return;
+    }
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
       return;
     }
 
     try {
+      setErrors({});
       const maxContribsNum = parseInt(maxContributions);
       const totalDurationNum = parseInt(totalDuration);
 
       if (isNaN(maxContribsNum) || maxContribsNum < 1) {
-        setError('Max contributions must be a number greater than 0');
+        setErrors({ maxContributions: 'Must be greater than 0' });
         return;
       }
 
       if (isNaN(totalDurationNum) || totalDurationNum < 60) {
-        setError('Total duration must be at least 60 seconds');
+        setErrors({ totalDuration: 'Must be at least 60 seconds' });
         return;
       }
 
@@ -73,9 +80,11 @@ export default function CreateStoryScreen() {
         status: 'active',
       });
 
+      addToast('Story created successfully!', 'success');
       router.back();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create story');
+      const message = err instanceof Error ? err.message : 'Failed to create story';
+      addToast(message, 'error');
     }
   };
 
@@ -84,31 +93,25 @@ export default function CreateStoryScreen() {
       <View style={styles.content}>
         <Text style={styles.title}>Create New Story</Text>
 
-        <View style={styles.field}>
-          <Text style={styles.label}>Story Title *</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Enter story title"
-            value={title}
-            onChangeText={setTitle}
-            editable={!loading}
-            placeholderTextColor="#999"
-          />
-        </View>
+        <FormInput
+          label="Story Title *"
+          placeholder="Enter story title"
+          value={title}
+          onChangeText={setTitle}
+          error={errors.title}
+          editable={!loading}
+        />
 
-        <View style={styles.field}>
-          <Text style={styles.label}>Opening Paragraph *</Text>
-          <TextInput
-            style={[styles.input, styles.textArea]}
-            placeholder="Start your story..."
-            value={openingParagraph}
-            onChangeText={setOpeningParagraph}
-            editable={!loading}
-            multiline
-            numberOfLines={4}
-            placeholderTextColor="#999"
-          />
-        </View>
+        <FormInput
+          label="Opening Paragraph *"
+          placeholder="Start your story..."
+          value={openingParagraph}
+          onChangeText={setOpeningParagraph}
+          error={errors.openingParagraph}
+          editable={!loading}
+          multiline
+          numberOfLines={4}
+        />
 
         <View style={styles.row}>
           <View style={[styles.field, styles.fieldHalf]}>
@@ -198,56 +201,47 @@ export default function CreateStoryScreen() {
 
         <View style={styles.row}>
           <View style={[styles.field, styles.fieldHalf]}>
-            <Text style={styles.label}>Max Contributions</Text>
-            <TextInput
-              style={styles.input}
+            <FormInput
+              label="Max Contributions"
               placeholder="10"
               value={maxContributions}
               onChangeText={setMaxContributions}
+              error={errors.maxContributions}
               editable={!loading}
               keyboardType="number-pad"
-              placeholderTextColor="#999"
             />
           </View>
         </View>
 
-        <View style={styles.field}>
-          <Text style={styles.label}>Total Story Duration (sec) *</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="3600"
-            value={totalDuration}
-            onChangeText={setTotalDuration}
-            editable={!loading}
-            keyboardType="number-pad"
-            placeholderTextColor="#999"
+        <FormInput
+          label="Total Story Duration (sec) *"
+          placeholder="3600"
+          value={totalDuration}
+          onChangeText={setTotalDuration}
+          error={errors.totalDuration}
+          editable={!loading}
+          keyboardType="number-pad"
+        />
+        <Text style={styles.helperText}>
+          The story will automatically complete when this timer expires
+        </Text>
+
+        <View style={styles.buttonsContainer}>
+          <Button
+            label="Create Story"
+            onPress={handleCreate}
+            variant="primary"
+            loading={loading}
+            disabled={loading}
           />
-          <Text style={styles.helperText}>
-            The story will automatically complete when this timer expires
-          </Text>
+
+          <Button
+            label="Cancel"
+            onPress={() => router.back()}
+            variant="outline"
+            disabled={loading}
+          />
         </View>
-
-        {error && <Text style={styles.errorText}>{error}</Text>}
-
-        <TouchableOpacity
-          style={[styles.button, loading && styles.buttonDisabled]}
-          onPress={handleCreate}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>Create Story</Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.cancelButton}
-          onPress={() => router.back()}
-          disabled={loading}
-        >
-          <Text style={styles.cancelButtonText}>Cancel</Text>
-        </TouchableOpacity>
       </View>
     </ScrollView>
   );
@@ -256,119 +250,80 @@ export default function CreateStoryScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f9fafb',
+    backgroundColor: colors.neutral[50],
   },
   content: {
-    padding: 16,
+    padding: spacing.lg,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 24,
+    fontSize: typography.fontSize['3xl'],
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral[900],
+    marginBottom: spacing['3xl'],
   },
   field: {
-    marginBottom: 16,
+    marginBottom: spacing.lg,
   },
   fieldHalf: {
     flex: 1,
-    marginRight: 8,
+    marginRight: spacing.sm,
   },
   row: {
     flexDirection: 'row',
   },
   label: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 8,
-    color: '#333',
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    backgroundColor: '#fff',
-  },
-  textArea: {
-    textAlignVertical: 'top',
-    paddingVertical: 12,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[700],
+    marginBottom: spacing.sm,
   },
   selectButton: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    backgroundColor: '#fff',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderColor: colors.neutral[300],
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.neutral.white,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
     justifyContent: 'center',
   },
   selectButtonActive: {
-    borderColor: '#3b82f6',
+    borderColor: colors.primary,
   },
   selectText: {
-    fontSize: 14,
-    color: '#333',
+    fontSize: typography.fontSize.base,
+    color: colors.neutral[900],
   },
   optionsContainer: {
-    marginTop: 8,
+    marginTop: spacing.sm,
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    backgroundColor: '#fff',
+    borderColor: colors.neutral[300],
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.neutral.white,
     overflow: 'hidden',
   },
   option: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
     borderBottomWidth: 0.5,
-    borderBottomColor: '#eee',
+    borderBottomColor: colors.neutral[200],
   },
   optionText: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: typography.fontSize.base,
+    color: colors.neutral[600],
   },
   optionTextSelected: {
-    color: '#3b82f6',
-    fontWeight: '600',
-  },
-  errorText: {
-    color: '#ef4444',
-    marginBottom: 16,
-    fontSize: 14,
+    color: colors.primary,
+    fontWeight: typography.fontWeight.semibold,
   },
   helperText: {
-    fontSize: 12,
-    color: '#666',
-    marginTop: 6,
+    fontSize: typography.fontSize.xs,
+    color: colors.neutral[500],
+    marginTop: spacing.xs,
+    marginBottom: spacing.lg,
     fontStyle: 'italic',
   },
-  button: {
-    backgroundColor: '#3b82f6',
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  buttonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  cancelButton: {
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#ddd',
-  },
-  cancelButtonText: {
-    color: '#666',
-    fontSize: 16,
-    fontWeight: 'bold',
+  buttonsContainer: {
+    gap: spacing.lg,
+    marginTop: spacing.lg,
   },
 });

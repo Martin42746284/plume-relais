@@ -4,9 +4,8 @@ import {
   Text,
   TouchableOpacity,
   StyleSheet,
-  FlatList,
-  ActivityIndicator,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuthStore } from '../../../../store/authStore';
@@ -14,6 +13,9 @@ import { useContributionStore, type Contribution } from '../../../../store/contr
 import { useStoryStore } from '../../../../store/storyStore';
 import { TurnTimer } from '../../../../components/TurnTimer';
 import { useRealtimeSubscription } from '../../../../hooks/useRealtimeSubscription';
+import { colors, spacing, borderRadius, typography, shadows } from '../../../../styles/theme';
+import { Button } from '../../../../components/Button';
+import { useToastStore } from '../../../../store/toastStore';
 
 export default function VoteScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,6 +24,7 @@ export default function VoteScreen() {
   const { currentStory, fetchStoryDetail } = useStoryStore();
   const { currentTurn, turnContributions, loading, fetchCurrentTurn, fetchTurnContributions, submitVote, getUserVoteForTurn } =
     useContributionStore();
+  const { addToast } = useToastStore();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -51,6 +54,26 @@ export default function VoteScreen() {
     }
   }, [currentTurn?.id]);
 
+  // Real-time subscription: votes changes
+  useRealtimeSubscription(
+    'votes',
+    currentTurn?.id ? `turn_id=eq.${currentTurn.id}` : '',
+    {
+      onInsert: () => currentTurn?.id && fetchTurnContributions(currentTurn.id),
+      onUpdate: () => currentTurn?.id && fetchTurnContributions(currentTurn.id),
+      onDelete: () => currentTurn?.id && fetchTurnContributions(currentTurn.id),
+    }
+  );
+
+  // Real-time subscription: contributions changes (vote counts)
+  useRealtimeSubscription(
+    'contributions',
+    currentTurn?.id ? `turn_id=eq.${currentTurn.id}` : '',
+    {
+      onUpdate: () => currentTurn?.id && fetchTurnContributions(currentTurn.id),
+    }
+  );
+
   const handleVote = async (contributionId: string) => {
     if (!currentTurn?.id || !user?.id) {
       return;
@@ -59,8 +82,9 @@ export default function VoteScreen() {
     try {
       await submitVote(currentTurn.id, contributionId, user.id);
       setSelectedId(contributionId);
+      addToast('Vote recorded!', 'success');
     } catch (err) {
-      // Error is handled in store
+      addToast('Failed to record vote', 'error');
     }
   };
 
@@ -70,14 +94,17 @@ export default function VoteScreen() {
         styles.card,
         isSelected && styles.cardSelected,
         isOwn && styles.cardOwn,
+        shadows.sm,
       ]}
     >
       <View style={styles.cardHeader}>
         <View style={styles.cardInfo}>
           <Text style={styles.author}>{contribution.creator?.username}</Text>
-          <Text style={styles.votes}>{contribution.vote_count} votes</Text>
+          <View style={styles.voteCountBadge}>
+            <Text style={styles.voteCountText}>{contribution.vote_count} votes</Text>
+          </View>
         </View>
-        {isSelected && <Text style={styles.selectedBadge}>✓</Text>}
+        {isSelected && <Text style={styles.selectedBadge}>*</Text>}
       </View>
       <Text style={styles.text}>{contribution.text}</Text>
       <TouchableOpacity
@@ -96,7 +123,7 @@ export default function VoteScreen() {
   if (loading && turnContributions.length === 0) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#3b82f6" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -109,7 +136,6 @@ export default function VoteScreen() {
           {turnContributions.length} {turnContributions.length === 1 ? 'entry' : 'entries'}
         </Text>
       </View>
-
 
       {turnContributions.length === 0 ? (
         <View style={[styles.center, { paddingTop: 50 }]}>
@@ -129,12 +155,11 @@ export default function VoteScreen() {
       )}
 
       <View style={styles.actions}>
-        <TouchableOpacity
-          style={styles.backButton}
+        <Button
+          label="← Back"
           onPress={() => router.back()}
-        >
-          <Text style={styles.backButtonText}>Back</Text>
-        </TouchableOpacity>
+          variant="outline"
+        />
       </View>
     </ScrollView>
   );
@@ -143,7 +168,7 @@ export default function VoteScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f9fafb',
+    backgroundColor: colors.neutral[50],
   },
   center: {
     flex: 1,
@@ -152,124 +177,113 @@ const styles = StyleSheet.create({
     minHeight: 300,
   },
   header: {
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    backgroundColor: colors.neutral.white,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-  },
-  timerSection: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#f9fafb',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: colors.neutral[200],
+    ...shadows.sm,
   },
   title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 4,
+    fontSize: typography.fontSize.xl,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral[900],
+    marginBottom: spacing.xs,
   },
   info: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral[500],
   },
   list: {
-    padding: 16,
-    gap: 12,
+    padding: spacing.lg,
+    gap: spacing.md,
   },
   card: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 16,
-    borderWidth: 2,
-    borderColor: '#e5e7eb',
+    backgroundColor: colors.neutral.white,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
   },
   cardSelected: {
-    borderColor: '#3b82f6',
-    backgroundColor: '#eff6ff',
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryLight,
   },
   cardOwn: {
-    backgroundColor: '#f3f4f6',
-    borderColor: '#d1d5db',
+    backgroundColor: colors.neutral[100],
+    borderColor: colors.neutral[300],
     opacity: 0.7,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 12,
+    marginBottom: spacing.md,
   },
   cardInfo: {
     flex: 1,
   },
   author: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 4,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[900],
+    marginBottom: spacing.xs,
   },
-  votes: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#3b82f6',
+  voteCountBadge: {
+    backgroundColor: colors.neutral[100],
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.md,
+    alignSelf: 'flex-start',
+  },
+  voteCountText: {
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[700],
   },
   text: {
-    fontSize: 14,
+    fontSize: typography.fontSize.base,
     lineHeight: 22,
-    color: '#333',
-    marginBottom: 12,
+    color: colors.neutral[700],
+    marginBottom: spacing.md,
   },
   voteButton: {
-    backgroundColor: '#3b82f6',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 6,
+    backgroundColor: colors.primary,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: borderRadius.md,
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: spacing.sm,
   },
   voteButtonDisabled: {
-    backgroundColor: '#e5e7eb',
+    backgroundColor: colors.neutral[300],
     opacity: 0.6,
   },
   voteButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
+    color: colors.neutral.white,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
   },
   voteButtonTextDisabled: {
-    color: '#999',
+    color: colors.neutral[500],
   },
   ownBadge: {
-    fontSize: 12,
+    fontSize: typography.fontSize.xs,
     fontStyle: 'italic',
-    color: '#999',
+    color: colors.neutral[500],
     textAlign: 'center',
   },
   selectedBadge: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#10b981',
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.success,
   },
   emptyText: {
-    fontSize: 14,
-    color: '#999',
+    fontSize: typography.fontSize.base,
+    color: colors.neutral[400],
   },
   actions: {
-    padding: 16,
-    gap: 12,
-  },
-  backButton: {
-    backgroundColor: '#f3f4f6',
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-  },
-  backButtonText: {
-    color: '#374151',
-    fontSize: 16,
-    fontWeight: 'bold',
+    padding: spacing.lg,
+    gap: spacing.md,
   },
 });

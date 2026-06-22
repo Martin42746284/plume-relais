@@ -1,20 +1,16 @@
 import { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuthStore } from '../../../../store/authStore';
 import { useContributionStore } from '../../../../store/contributionStore';
 import { useStoryStore } from '../../../../store/storyStore';
 import { TurnTimer } from '../../../../components/TurnTimer';
 import { formatBlindStoryPreview } from '../../../../utils/visibilityRules';
+import { useRealtimeSubscription } from '../../../../hooks/useRealtimeSubscription';
+import { colors, spacing, borderRadius, typography, shadows } from '../../../../styles/theme';
+import { Button } from '../../../../components/Button';
+import { FormInput } from '../../../../components/FormInput';
+import { useToastStore } from '../../../../store/toastStore';
 
 export default function ContributeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,9 +18,10 @@ export default function ContributeScreen() {
   const { user } = useAuthStore();
   const { currentStory, fetchStoryDetail } = useStoryStore();
   const { currentTurn, loading, submitContribution, fetchCurrentTurn } = useContributionStore();
+  const { addToast } = useToastStore();
 
   const [text, setText] = useState('');
-  const [error, setError] = useState('');
+  const [textError, setTextError] = useState('');
 
   useEffect(() => {
     if (id) {
@@ -33,6 +30,24 @@ export default function ContributeScreen() {
     }
   }, [id]);
 
+  // Real-time subscription: story changes
+  useRealtimeSubscription(
+    'stories',
+    `id=eq.${id}`,
+    {
+      onUpdate: () => id && fetchStoryDetail(id),
+    }
+  );
+
+  // Real-time subscription: turn changes
+  useRealtimeSubscription(
+    'turns',
+    `story_id=eq.${id}`,
+    {
+      onUpdate: () => id && fetchCurrentTurn(id),
+    }
+  );
+
   // Build story preview
   const storyPreview = currentStory ? (
     currentStory.display_mode === 'blind'
@@ -40,109 +55,100 @@ export default function ContributeScreen() {
       : currentStory.opening_paragraph
   ) : '';
 
+  const handleCancel = () => {
+    if (text.trim()) {
+      addToast('Draft discarded', 'warning');
+    }
+    router.back();
+  };
 
   const handleSubmit = async () => {
-    setError('');
+    setTextError('');
 
     if (!text.trim()) {
-      setError('Please write a contribution');
+      setTextError('Please write a contribution');
       return;
     }
 
     if (!id || !user?.id) {
-      setError('Missing user or story information');
+      addToast('Missing user or story information', 'error');
       return;
     }
 
     if (!currentTurn?.id) {
-      setError('No active turn found for this story');
+      addToast('No active turn found for this story', 'error');
       return;
     }
 
-
     try {
       await submitContribution(id, currentTurn.id, user.id, text.trim());
-      Alert.alert('Success', 'Your contribution has been submitted!');
+      setText('');
+      addToast('Your contribution has been added!', 'success');
       router.back();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to submit contribution');
-    }
-  };
-
-  const handleCancel = () => {
-    if (text.trim()) {
-      Alert.alert('Discard Draft', 'Are you sure you want to discard your draft?', [
-        { text: 'Keep', onPress: () => {} },
-        {
-          text: 'Discard',
-          onPress: () => router.back(),
-          style: 'destructive',
-        },
-      ]);
-    } else {
-      router.back();
+      const message = err instanceof Error ? err.message : 'Failed to submit contribution';
+      addToast(message, 'error');
     }
   };
 
   return (
     <ScrollView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Write the Next Paragraph</Text>
+        <Text style={styles.title}>✍️ Write the Next Paragraph</Text>
         <Text style={styles.storyTitle}>{currentStory?.title}</Text>
       </View>
 
+      {currentTurn && (
+        <View style={styles.timerSection}>
+          <TurnTimer
+            createdAt={currentStory?.created_at}
+            duration={currentStory?.total_duration}
+            enabled={currentStory?.status === 'active'}
+          />
+        </View>
+      )}
 
-      <View style={styles.preview}>
+      <View style={styles.previewSection}>
         <Text style={styles.previewLabel}>
-          {currentStory?.display_mode === 'blind'
-            ? 'Last Paragraphs (Blind Mode):'
-            : 'Story So Far:'}
+          {currentStory?.display_mode === 'blind' ? '📖 Last Paragraphs (Blind Mode):' : '📖 Story So Far:'}
         </Text>
-        <Text style={styles.previewText} numberOfLines={4}>
-          {storyPreview}
-        </Text>
+        <View style={styles.previewBox}>
+          <Text style={styles.previewText} numberOfLines={6}>
+            {storyPreview}
+          </Text>
+        </View>
       </View>
 
-      <View style={styles.form}>
-        <Text style={styles.label}>Your Paragraph *</Text>
-        <TextInput
-          style={[styles.input, styles.textArea]}
+      <View style={styles.formSection}>
+        <FormInput
+          label="Your Paragraph *"
           placeholder="Continue the story..."
           value={text}
           onChangeText={setText}
+          error={textError}
           editable={!loading}
           multiline
           numberOfLines={8}
-          placeholderTextColor="#999"
-          textAlignVertical="top"
+          maxLength={1000}
+          showCharCount
         />
-        <Text style={styles.charCount}>
-          {text.length} characters
-        </Text>
       </View>
 
-      {error && <Text style={styles.errorText}>{error}</Text>}
-
       <View style={styles.actions}>
-        <TouchableOpacity
-          style={[styles.submitButton, loading && styles.buttonDisabled]}
+        <Button
+          label="Submit Contribution"
           onPress={handleSubmit}
+          variant="primary"
+          loading={loading}
           disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.submitButtonText}>Submit Contribution</Text>
-          )}
-        </TouchableOpacity>
+        />
 
-        <TouchableOpacity
-          style={styles.cancelButton}
+        <Button
+          label="Cancel"
           onPress={handleCancel}
+          variant="outline"
           disabled={loading}
-        >
-          <Text style={styles.cancelButtonText}>Cancel</Text>
-        </TouchableOpacity>
+        />
       </View>
     </ScrollView>
   );
@@ -151,118 +157,62 @@ export default function ContributeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f9fafb',
+    backgroundColor: colors.neutral[50],
   },
   header: {
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    backgroundColor: colors.neutral.white,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: colors.neutral[200],
+    ...shadows.sm,
   },
   title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 4,
+    fontSize: typography.fontSize.xl,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral[900],
+    marginBottom: spacing.xs,
   },
   storyTitle: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral[500],
   },
   timerSection: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#f9fafb',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.neutral[50],
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: colors.neutral[200],
   },
-  preview: {
-    marginHorizontal: 16,
-    marginTop: 16,
-    marginBottom: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    borderLeftWidth: 3,
-    borderLeftColor: '#3b82f6',
+  previewSection: {
+    padding: spacing.lg,
   },
   previewLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#666',
-    marginBottom: 8,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[700],
+    marginBottom: spacing.md,
+  },
+  previewBox: {
+    backgroundColor: colors.neutral.white,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    maxHeight: 120,
   },
   previewText: {
-    fontSize: 13,
+    fontSize: typography.fontSize.sm,
     lineHeight: 20,
-    color: '#333',
+    color: colors.neutral[700],
   },
-  form: {
-    paddingHorizontal: 16,
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 8,
-    color: '#333',
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 14,
-    backgroundColor: '#fff',
-  },
-  textArea: {
-    textAlignVertical: 'top',
-    minHeight: 200,
-  },
-  charCount: {
-    fontSize: 12,
-    color: '#999',
-    marginTop: 8,
-    textAlign: 'right',
-  },
-  errorText: {
-    color: '#ef4444',
-    marginHorizontal: 16,
-    marginBottom: 16,
-    fontSize: 14,
+  formSection: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
   },
   actions: {
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    gap: 12,
-  },
-  submitButton: {
-    backgroundColor: '#3b82f6',
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  submitButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  cancelButton: {
-    backgroundColor: '#fff',
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#ddd',
-  },
-  cancelButtonText: {
-    color: '#374151',
-    fontSize: 16,
-    fontWeight: 'bold',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    gap: spacing.md,
   },
 });

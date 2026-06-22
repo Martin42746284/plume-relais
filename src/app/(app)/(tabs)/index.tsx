@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../../store/authStore';
 import { useNotifications } from '../../../hooks/useNotifications';
 import { AnimatedFade, AnimatedSlide } from '../../../components/AnimatedFade';
+import { colors, spacing, borderRadius, typography, shadows } from '../../../styles/theme';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -22,9 +23,17 @@ export default function HomeScreen() {
   return (
     <ScrollView style={styles.container}>
       <AnimatedFade duration={600}>
-        <View style={styles.header}>
-          <Text style={styles.greeting}>Welcome back! 👋</Text>
-          <Text style={styles.username}>{profile?.username}</Text>
+        <View style={[styles.header, shadows.md]}>
+          <View style={styles.headerContent}>
+            <View>
+              <Text style={styles.greeting}>Welcome back!</Text>
+              <Text style={styles.username}>{profile?.username || 'User'}</Text>
+            </View>
+            <View style={styles.headerBadge}>
+              <Text style={styles.badgeText}>L</Text>
+            </View>
+          </View>
+          <Text style={styles.headerSubtext}>Ready to craft amazing stories?</Text>
         </View>
       </AnimatedFade>
 
@@ -47,7 +56,7 @@ export default function HomeScreen() {
             style={styles.actionCard}
             onPress={() => router.push('/(app)/create-story')}
           >
-            <Text style={styles.actionIcon}>✍️</Text>
+            <Text style={styles.actionIcon}>+</Text>
             <View style={styles.actionContent}>
               <Text style={styles.actionTitle}>Create Story</Text>
               <Text style={styles.actionDesc}>Start a new collaborative story</Text>
@@ -58,7 +67,7 @@ export default function HomeScreen() {
             style={styles.actionCard}
             onPress={() => router.push('/(app)/(tabs)/stories')}
           >
-            <Text style={styles.actionIcon}>📖</Text>
+            <Text style={styles.actionIcon}>*</Text>
             <View style={styles.actionContent}>
               <Text style={styles.actionTitle}>Browse Stories</Text>
               <Text style={styles.actionDesc}>Join open stories and vote</Text>
@@ -69,7 +78,7 @@ export default function HomeScreen() {
             style={styles.actionCard}
             onPress={() => router.push('/(app)/(tabs)/profile')}
           >
-            <Text style={styles.actionIcon}>👤</Text>
+            <Text style={styles.actionIcon}>@</Text>
             <View style={styles.actionContent}>
               <Text style={styles.actionTitle}>View Profile</Text>
               <Text style={styles.actionDesc}>Manage your account</Text>
@@ -120,119 +129,136 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f9fafb',
+    backgroundColor: colors.neutral[50],
   },
   header: {
-    padding: 24,
-    paddingTop: 12,
-    backgroundColor: '#fff',
+    padding: spacing.lg,
+    paddingTop: spacing.md,
+    backgroundColor: colors.neutral.white,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: colors.neutral[200],
+  },
+  headerContent: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: spacing.md,
+  },
+  headerBadge: {
+    fontSize: 32,
   },
   greeting: {
-    fontSize: 16,
-    color: '#666',
-    marginBottom: 4,
+    fontSize: typography.fontSize.base,
+    color: colors.neutral[500],
+    marginBottom: spacing.xs,
   },
   username: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#1f2937',
+    fontSize: typography.fontSize['3xl'],
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral[900],
+  },
+  headerSubtext: {
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral[500],
+    fontStyle: 'italic',
   },
   heroSection: {
-    paddingHorizontal: 24,
-    paddingVertical: 32,
-    backgroundColor: '#3b82f6',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing['3xl'],
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.lg,
+    marginHorizontal: spacing.lg,
+    marginVertical: spacing.lg,
   },
   heroTitle: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#fff',
-    marginBottom: 8,
+    fontSize: typography.fontSize['3xl'],
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral.white,
+    marginBottom: spacing.sm,
   },
   heroSubtitle: {
-    fontSize: 16,
-    color: '#fff',
-    marginBottom: 16,
-    fontWeight: '500',
+    fontSize: typography.fontSize.base,
+    color: colors.neutral.white,
+    marginBottom: spacing.md,
+    fontWeight: typography.fontWeight.medium,
+    opacity: 0.9,
   },
   heroDescription: {
-    fontSize: 14,
-    color: '#fff',
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral.white,
     lineHeight: 20,
-    opacity: 0.95,
+    opacity: 0.85,
   },
   quickActions: {
-    padding: 24,
-    gap: 12,
+    padding: spacing.lg,
+    gap: spacing.md,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 12,
-    color: '#1f2937',
+    fontSize: typography.fontSize.xl,
+    fontWeight: typography.fontWeight.bold,
+    marginBottom: spacing.md,
+    color: colors.neutral[900],
   },
   actionCard: {
     flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
-    borderRadius: 12,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    backgroundColor: colors.neutral.white,
+    borderRadius: borderRadius.lg,
     alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    gap: spacing.md,
+    ...shadows.sm,
   },
   actionIcon: {
-    fontSize: 28,
+    fontSize: 32,
   },
   actionContent: {
     flex: 1,
   },
   actionTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1f2937',
-    marginBottom: 2,
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[900],
+    marginBottom: spacing.xs,
   },
   actionDesc: {
-    fontSize: 12,
-    color: '#6b7280',
+    fontSize: typography.fontSize.xs,
+    color: colors.neutral[500],
   },
   infoSection: {
-    paddingHorizontal: 24,
-    paddingVertical: 24,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
   },
   step: {
     flexDirection: 'row',
-    marginBottom: 20,
-    gap: 12,
+    marginBottom: spacing.xl,
+    gap: spacing.md,
   },
   stepNumber: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#3b82f6',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
   stepNumberText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#fff',
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral.white,
   },
   stepContent: {
     flex: 1,
     justifyContent: 'center',
   },
   stepTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1f2937',
-    marginBottom: 2,
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[900],
+    marginBottom: spacing.xs,
   },
   stepDesc: {
-    fontSize: 12,
-    color: '#6b7280',
+    fontSize: typography.fontSize.xs,
+    color: colors.neutral[500],
   },
 });

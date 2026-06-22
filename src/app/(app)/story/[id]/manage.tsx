@@ -2,17 +2,19 @@ import { useEffect, useState } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
   StyleSheet,
   ScrollView,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useStoryStore } from '../../../../store/storyStore';
 import { useAuthStore } from '../../../../store/authStore';
 import { useContributionStore, type Contribution } from '../../../../store/contributionStore';
 import { TurnTimer } from '../../../../components/TurnTimer';
+import { useRealtimeSubscription } from '../../../../hooks/useRealtimeSubscription';
+import { colors, spacing, borderRadius, typography, shadows } from '../../../../styles/theme';
+import { Button } from '../../../../components/Button';
+import { useToastStore } from '../../../../store/toastStore';
 
 export default function ManageTurnScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -21,6 +23,8 @@ export default function ManageTurnScreen() {
   const { currentStory, fetchStoryDetail } = useStoryStore();
   const { currentTurn, turnContributions, loading, fetchCurrentTurn, fetchTurnContributions, closeTurn, getWinningContribution } =
     useContributionStore();
+  const { addToast } = useToastStore();
+
   useEffect(() => {
     if (id) {
       fetchStoryDetail(id);
@@ -34,51 +38,59 @@ export default function ManageTurnScreen() {
     }
   }, [currentTurn?.id]);
 
-  const handleCloseTurn = async () => {
-    console.log('handleCloseTurn called');
-    console.log('currentTurn?.id:', currentTurn?.id);
-    console.log('turnContributions:', turnContributions);
+  // Real-time subscription: contributions changes (vote counts)
+  useRealtimeSubscription(
+    'contributions',
+    currentTurn?.id ? `turn_id=eq.${currentTurn.id}` : '',
+    {
+      onInsert: () => currentTurn?.id && fetchTurnContributions(currentTurn.id),
+      onUpdate: () => currentTurn?.id && fetchTurnContributions(currentTurn.id),
+    }
+  );
 
+  // Real-time subscription: votes changes
+  useRealtimeSubscription(
+    'votes',
+    currentTurn?.id ? `turn_id=eq.${currentTurn.id}` : '',
+    {
+      onInsert: () => currentTurn?.id && fetchTurnContributions(currentTurn.id),
+      onUpdate: () => currentTurn?.id && fetchTurnContributions(currentTurn.id),
+      onDelete: () => currentTurn?.id && fetchTurnContributions(currentTurn.id),
+    }
+  );
+
+  const handleCloseTurn = async () => {
     if (!currentTurn?.id || turnContributions.length === 0) {
-      Alert.alert('Error', 'No contributions to vote on');
+      addToast('No contributions to vote on', 'error');
       return;
     }
 
     // Get the contribution with the most votes
     const maxVotes = Math.max(...turnContributions.map(c => c.vote_count));
     const winnersWithMaxVotes = turnContributions.filter(c => c.vote_count === maxVotes);
-
+    
     // If there's a tie, pick the first one chronologically
     const winningContribution = winnersWithMaxVotes[0];
     const hasTie = winnersWithMaxVotes.length > 1;
 
-    console.log('Winning contribution:', winningContribution, 'with votes:', winningContribution.vote_count, 'Tie:', hasTie);
-
     try {
-      console.log('Calling closeTurn with:', currentTurn.id, winningContribution.id);
       const result = await closeTurn(currentTurn.id, winningContribution.id);
-      console.log('Close turn successful!', result);
 
-      const storyCompleted = result?.story_completed;
-
-      let message = '';
-      if (hasTie) {
-        message = `There was a tie! "${winningContribution.text}" was selected randomly.`;
+      let message = hasTie
+        ? `Tie detected! "${winningContribution.text}" selected.`
+        : `"${winningContribution.text}" won!`;
+      
+      if (result?.story_completed) {
+        message += '\nStory completed!';
       } else {
-        message = `"${winningContribution.text}" won!`;
+        message += '\nNew turn created.';
       }
-
-      if (storyCompleted) {
-        message += '\n\n✅ Story completed! Global timer has expired.';
-      } else {
-        message += '\n\nNew turn created. Let the story continue!';
-      }
-
-      Alert.alert('Success', message);
+      
+      addToast(message, 'success');
       router.back();
     } catch (err) {
-      console.error('Close turn error:', err);
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to close turn');
+      const message = err instanceof Error ? err.message : 'Failed to close turn';
+      addToast(message, 'error');
     }
   };
 
@@ -94,16 +106,22 @@ export default function ManageTurnScreen() {
   if (loading || !currentTurn) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#3b82f6" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
+
+  // Get status for display
+  const maxVotes = Math.max(...turnContributions.map(c => c.vote_count), 0);
+  const winnersCount = turnContributions.filter(c => c.vote_count === maxVotes).length;
+  const hasVotes = maxVotes > 0;
+  const hasTie = hasVotes && winnersCount > 1;
 
   return (
     <ScrollView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Manage Turn #{currentTurn.turn_number}</Text>
-        <Text style={styles.status}>{currentTurn.status === 'open' ? '🟢 Open' : '✅ Closed'}</Text>
+        <Text style={styles.status}>{currentTurn.status === 'open' ? 'Open' : 'Closed'}</Text>
       </View>
 
       {currentStory && (
@@ -119,101 +137,88 @@ export default function ManageTurnScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Contributions ({turnContributions.length})</Text>
 
+        {hasTie && (
+          <View style={styles.tieWarning}>
+            <Text style={styles.tieWarningText}>There's a tie! The first will be selected.</Text>
+          </View>
+        )}
+
+        {hasVotes && !hasTie && (
+          <View style={styles.winnerInfo}>
+            <Text style={styles.winnerInfoText}>There's a clear leader</Text>
+          </View>
+        )}
+
+        {!hasVotes && (
+          <View style={styles.noVotesInfo}>
+            <Text style={styles.noVotesInfoText}>No votes yet - the first contribution will win</Text>
+          </View>
+        )}
+
         {turnContributions.length === 0 ? (
           <Text style={styles.emptyText}>No contributions yet</Text>
         ) : (
-          <>
-            {(() => {
-              const maxVotes = Math.max(...turnContributions.map(c => c.vote_count), 0);
-              const winnersCount = turnContributions.filter(c => c.vote_count === maxVotes).length;
-              const hasVotes = maxVotes > 0;
-              const hasTie = hasVotes && winnersCount > 1;
-
-              return hasTie ? (
-                <View style={styles.tieWarning}>
-                  <Text style={styles.tieWarningText}>⚠️ There's a tie! The winner will be chosen randomly when you close.</Text>
-                </View>
-              ) : hasVotes ? (
-                <View style={styles.winnerInfo}>
-                  <Text style={styles.winnerInfoText}>👑 There's a clear leader</Text>
-                </View>
-              ) : (
-                <View style={styles.noVotesInfo}>
-                  <Text style={styles.noVotesInfoText}>No votes yet - the winner will be the first contribution</Text>
-                </View>
-              );
-            })()}
-
-            <View style={styles.contributionsList}>
-              {turnContributions.map((contribution) => {
-                // Get max votes
-                const maxVotes = Math.max(...turnContributions.map(c => c.vote_count), 0);
-                // Only show as winner if: votes > 0 AND this is the only one with max votes
-                const isWinner = maxVotes > 0 && contribution.vote_count === maxVotes &&
-                                 turnContributions.filter(c => c.vote_count === maxVotes).length === 1;
-
-                return (
-                  <View
-                    key={contribution.id}
-                    style={[
-                      styles.contributionCard,
-                      isWinner && styles.contributionCardWinner,
-                    ]}
-                  >
-                    <View style={styles.contributionHeader}>
-                      <View style={styles.contributionInfo}>
-                        <Text style={styles.author}>{contribution.creator?.username}</Text>
+          <View style={styles.contributionsList}>
+            {turnContributions.map((contribution, index) => {
+              const isWinner = maxVotes > 0 && contribution.vote_count === maxVotes && 
+                               turnContributions.filter(c => c.vote_count === maxVotes).length === 1;
+              
+              return (
+                <View
+                  key={contribution.id}
+                  style={[
+                    styles.contributionCard,
+                    isWinner && styles.contributionCardWinner,
+                    shadows.sm,
+                  ]}
+                >
+                  <View style={styles.contributionHeader}>
+                    <View style={styles.contributionInfo}>
+                      <Text style={styles.author}>{contribution.creator?.username}</Text>
+                      <View style={styles.voteBadge}>
                         <Text style={styles.votes}>{contribution.vote_count} votes</Text>
                       </View>
-                      {isWinner && (
-                        <Text style={styles.winnerMark}>👑 Leading</Text>
-                      )}
                     </View>
-                    <Text style={styles.text}>{contribution.text}</Text>
+                    {isWinner && (
+                      <Text style={styles.winnerMark}>*</Text>
+                    )}
                   </View>
-                );
-              })}
-            </View>
-          </>
+                  <Text style={styles.text}>{contribution.text}</Text>
+                </View>
+              );
+            })}
+          </View>
         )}
       </View>
 
       {currentTurn.status === 'open' && turnContributions.length > 0 && (
         <View style={styles.actions}>
-          <TouchableOpacity
-            style={styles.closeButton}
+          <Button
+            label="Close Turn & Select Winner"
             onPress={handleCloseTurn}
+            variant="primary"
+            loading={loading}
             disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.closeButtonText}>Close Turn & Select Winner</Text>
-            )}
-          </TouchableOpacity>
+          />
 
-          <TouchableOpacity
-            style={styles.cancelButton}
+          <Button
+            label="Back"
             onPress={() => router.back()}
+            variant="outline"
             disabled={loading}
-          >
-            <Text style={styles.cancelButtonText}>Back</Text>
-          </TouchableOpacity>
+          />
         </View>
       )}
 
       {currentTurn.status === 'closed' && (
         <View style={styles.closedSection}>
           <Text style={styles.closedTitle}>Turn Closed</Text>
-          <Text style={styles.closedText}>
-            Winner: {winningContribution?.creator?.username}
-          </Text>
-          <TouchableOpacity
-            style={styles.backButton}
+          <Text style={styles.closedText}>New turn has been created</Text>
+          <Button
+            label="Back"
             onPress={() => router.back()}
-          >
-            <Text style={styles.backButtonText}>Back</Text>
-          </TouchableOpacity>
+            variant="primary"
+          />
         </View>
       )}
     </ScrollView>
@@ -223,7 +228,7 @@ export default function ManageTurnScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f9fafb',
+    backgroundColor: colors.neutral[50],
   },
   center: {
     flex: 1,
@@ -231,207 +236,166 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   header: {
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    backgroundColor: colors.neutral.white,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: colors.neutral[200],
+    ...shadows.sm,
   },
   title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 4,
+    fontSize: typography.fontSize.xl,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral[900],
+    marginBottom: spacing.xs,
   },
   status: {
-    fontSize: 14,
-    color: '#666',
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral[500],
   },
   timerSection: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#fff',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.neutral[50],
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: colors.neutral[200],
   },
   section: {
-    padding: 16,
+    padding: spacing.lg,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: 12,
-    color: '#333',
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral[900],
+    marginBottom: spacing.md,
   },
   tieWarning: {
-    backgroundColor: '#fef3c7',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 12,
+    backgroundColor: colors.warningLight,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.md,
     borderLeftWidth: 4,
-    borderLeftColor: '#f59e0b',
+    borderLeftColor: colors.warning,
   },
   tieWarningText: {
-    fontSize: 13,
-    color: '#92400e',
-    fontWeight: '500',
+    fontSize: typography.fontSize.sm,
+    color: colors.warningDark,
+    fontWeight: typography.fontWeight.medium,
   },
   winnerInfo: {
-    backgroundColor: '#dbeafe',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 12,
+    backgroundColor: colors.primaryLight,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.md,
     borderLeftWidth: 4,
-    borderLeftColor: '#3b82f6',
+    borderLeftColor: colors.primary,
   },
   winnerInfoText: {
-    fontSize: 13,
-    color: '#1e40af',
-    fontWeight: '500',
+    fontSize: typography.fontSize.sm,
+    color: colors.primaryDark,
+    fontWeight: typography.fontWeight.medium,
   },
   noVotesInfo: {
-    backgroundColor: '#f3f4f6',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 12,
+    backgroundColor: colors.neutral[100],
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.md,
     borderLeftWidth: 4,
-    borderLeftColor: '#6b7280',
+    borderLeftColor: colors.neutral[400],
   },
   noVotesInfoText: {
-    fontSize: 13,
-    color: '#374151',
-    fontWeight: '500',
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral[700],
+    fontWeight: typography.fontWeight.medium,
   },
   contributionsList: {
-    gap: 12,
+    gap: spacing.md,
   },
   contributionCard: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 12,
-    borderWidth: 2,
-    borderColor: '#e5e7eb',
-  },
-  contributionCardSelected: {
-    borderColor: '#3b82f6',
-    backgroundColor: '#eff6ff',
+    backgroundColor: colors.neutral.white,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
   },
   contributionCardWinner: {
-    borderColor: '#f59e0b',
-    backgroundColor: '#fffbf0',
+    borderColor: colors.warning,
+    backgroundColor: colors.warningLight,
     borderWidth: 2,
   },
   contributionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 8,
+    marginBottom: spacing.md,
   },
   contributionInfo: {
     flex: 1,
   },
   author: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 4,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[900],
+    marginBottom: spacing.xs,
+  },
+  voteBadge: {
+    backgroundColor: colors.neutral[100],
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.md,
+    alignSelf: 'flex-start',
   },
   votes: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#3b82f6',
-  },
-  selectedMark: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#10b981',
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[700],
   },
   winnerMark: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#f59e0b',
+    fontSize: typography.fontSize.lg,
   },
   text: {
-    fontSize: 14,
+    fontSize: typography.fontSize.base,
     lineHeight: 20,
-    color: '#666',
+    color: colors.neutral[700],
   },
   actions: {
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    gap: 12,
-  },
-  closeButton: {
-    backgroundColor: '#10b981',
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  closeButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  cancelButton: {
-    backgroundColor: '#f3f4f6',
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-  },
-  cancelButtonText: {
-    color: '#374151',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  buttonDisabled: {
-    opacity: 0.5,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    gap: spacing.md,
   },
   closedSection: {
-    marginHorizontal: 16,
-    marginVertical: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
-    borderRadius: 8,
+    marginHorizontal: spacing.lg,
+    marginVertical: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    backgroundColor: colors.successLight,
+    borderRadius: borderRadius.lg,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: colors.success,
     alignItems: 'center',
   },
   closedTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#10b981',
-    marginBottom: 8,
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.success,
+    marginBottom: spacing.sm,
   },
   closedText: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 16,
-  },
-  backButton: {
-    backgroundColor: '#3b82f6',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 6,
-    alignItems: 'center',
-  },
-  backButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: 'bold',
+    fontSize: typography.fontSize.base,
+    color: colors.neutral[700],
+    marginBottom: spacing.lg,
   },
   emptyText: {
-    fontSize: 14,
-    color: '#999',
+    fontSize: typography.fontSize.base,
+    color: colors.neutral[400],
     textAlign: 'center',
-    paddingVertical: 20,
+    paddingVertical: spacing.xl,
   },
   errorText: {
-    fontSize: 16,
-    color: '#ef4444',
+    fontSize: typography.fontSize.base,
+    color: colors.danger,
   },
 });

@@ -6,7 +6,7 @@ interface EmptyStateProps {
   description: string;
 }
 
-export function EmptyState({ icon = '📭', title, description }: EmptyStateProps) {
+export function EmptyState({ icon = '', title, description }: EmptyStateProps) {
   return (
     <View style={styles.container}>
       <Text style={styles.icon}>{icon}</Text>

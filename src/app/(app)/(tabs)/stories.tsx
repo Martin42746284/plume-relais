@@ -8,12 +8,17 @@ import {
   ScrollView,
   RefreshControl,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useStoryStore } from '../../../store/storyStore';
 import { useAuthStore } from '../../../store/authStore';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingState } from '../../../components/LoadingState';
 import { AnimatedFade } from '../../../components/AnimatedFade';
+import { useRealtimeSubscription } from '../../../hooks/useRealtimeSubscription';
+import { useCallback } from 'react';
+import { colors, spacing, borderRadius, typography, shadows } from '../../../styles/theme';
+import { StoryCardSkeleton } from '../../../components/SkeletonLoader';
+import { Button } from '../../../components/Button';
 
 export default function StoriesScreen() {
   const router = useRouter();
@@ -45,6 +50,31 @@ export default function StoriesScreen() {
     }
   };
 
+  // Real-time subscription: stories changes
+  useRealtimeSubscription('stories', '', {
+    onInsert: () => {
+      if (user?.id) {
+        fetchMyStories(user.id);
+        fetchOpenStories();
+        fetchCompletedStories();
+      }
+    },
+    onUpdate: () => {
+      if (user?.id) {
+        fetchMyStories(user.id);
+        fetchOpenStories();
+        fetchCompletedStories();
+      }
+    },
+    onDelete: () => {
+      if (user?.id) {
+        fetchMyStories(user.id);
+        fetchOpenStories();
+        fetchCompletedStories();
+      }
+    },
+  });
+
   const handleCreateStory = () => {
     router.push('/(app)/create-story');
   };
@@ -60,19 +90,32 @@ export default function StoriesScreen() {
       : false;
 
     const isCompleted = timerExpired || story.status === 'completed';
+    const statusColor = isCompleted ? colors.success : colors.primary;
 
     return (
       <TouchableOpacity
-        style={styles.storyCard}
+        style={[styles.storyCard, shadows.md]}
         onPress={() => handleStoryPress(story.id)}
+        activeOpacity={0.7}
       >
-        <Text style={styles.storyTitle} numberOfLines={2}>
-          {story.title}
-        </Text>
-        <Text style={styles.storyAuthor}>{story.creator?.username}</Text>
-        <Text style={styles.storyStatus}>
-          {isCompleted ? '✅ Completed' : '🟢 Active'}
-        </Text>
+        <View style={styles.storyCardHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.storyTitle} numberOfLines={2}>
+              {story.title}
+            </Text>
+            <Text style={styles.storyAuthor}>by {story.creator?.username}</Text>
+          </View>
+          <View
+            style={[
+              styles.statusBadge,
+              { backgroundColor: isCompleted ? colors.successLight : colors.primaryLight },
+            ]}
+          >
+            <Text style={[styles.statusText, { color: statusColor }]}>
+              {isCompleted ? 'C' : 'A'}
+            </Text>
+          </View>
+        </View>
       </TouchableOpacity>
     );
   };
@@ -98,11 +141,16 @@ export default function StoriesScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, shadows.sm]}>
         <Text style={styles.headerTitle}>Stories</Text>
-        <TouchableOpacity style={styles.createButton} onPress={handleCreateStory}>
-          <Text style={styles.createButtonText}>+ Create</Text>
-        </TouchableOpacity>
+        <Button
+          label="+ Create"
+          onPress={handleCreateStory}
+          variant="primary"
+          size="sm"
+          fullWidth={false}
+          style={{ width: 'auto', paddingHorizontal: spacing.lg }}
+        />
       </View>
 
       <View style={styles.tabs}>
@@ -124,7 +172,7 @@ export default function StoriesScreen() {
       ) : error ? (
         <View style={styles.center}>
           <EmptyState
-            icon="⚠️"
+            icon=""
             title="Error Loading Stories"
             description={error}
             actionLabel="Try Again"
@@ -134,7 +182,7 @@ export default function StoriesScreen() {
       ) : currentStories.length === 0 ? (
         <View style={styles.center}>
           <EmptyState
-            icon={activeTab === 'my' ? '📝' : activeTab === 'open' ? '🎯' : '✅'}
+            icon={activeTab === 'my' ? '' : activeTab === 'open' ? '' : ''}
             title={
               activeTab === 'my'
                 ? 'No Stories Yet'
@@ -175,82 +223,83 @@ export default function StoriesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f9fafb',
+    backgroundColor: colors.neutral[50],
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    backgroundColor: colors.neutral.white,
   },
   headerTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  createButton: {
-    backgroundColor: '#3b82f6',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 6,
-  },
-  createButtonText: {
-    color: '#fff',
-    fontWeight: '600',
-    fontSize: 14,
+    fontSize: typography.fontSize['3xl'],
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral[900],
   },
   tabs: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
+    backgroundColor: colors.neutral.white,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-    paddingHorizontal: 16,
+    borderBottomColor: colors.neutral[200],
+    paddingHorizontal: spacing.lg,
   },
   tab: {
-    paddingVertical: 12,
-    marginRight: 24,
+    paddingVertical: spacing.md,
+    marginRight: spacing['3xl'],
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
   tabActive: {
-    borderBottomColor: '#3b82f6',
+    borderBottomColor: colors.primary,
   },
   tabText: {
-    fontSize: 14,
-    color: '#666',
-    fontWeight: '500',
+    fontSize: typography.fontSize.base,
+    color: colors.neutral[500],
+    fontWeight: typography.fontWeight.medium,
   },
   tabTextActive: {
-    color: '#3b82f6',
+    color: colors.primary,
+    fontWeight: typography.fontWeight.semibold,
   },
   list: {
-    padding: 16,
-    gap: 12,
+    padding: spacing.lg,
+    gap: spacing.md,
   },
   storyCard: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 16,
+    backgroundColor: colors.neutral.white,
+    borderRadius: borderRadius.lg,
+    padding: spacing.lg,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: colors.neutral[200],
+  },
+  storyCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: spacing.md,
   },
   storyTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: 8,
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral[900],
+    marginBottom: spacing.xs,
   },
   storyAuthor: {
-    fontSize: 13,
-    color: '#666',
-    marginBottom: 8,
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral[500],
   },
-  storyStatus: {
-    fontSize: 12,
-    color: '#3b82f6',
-    fontWeight: '600',
+  statusBadge: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.full,
+    minWidth: 40,
+    alignItems: 'center',
+  },
+  statusText: {
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
   },
   center: {
     flex: 1,
@@ -258,7 +307,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyText: {
-    fontSize: 14,
-    color: '#999',
+    fontSize: typography.fontSize.base,
+    color: colors.neutral[400],
   },
 });

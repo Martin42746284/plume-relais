@@ -16,6 +16,10 @@ import { useContributionStore } from '../../../../store/contributionStore';
 import { TurnTimer } from '../../../../components/TurnTimer';
 import { canViewStoryContent } from '../../../../utils/visibilityRules';
 import { supabase } from '../../../../utils/supabase';
+import { useRealtimeSubscription } from '../../../../hooks/useRealtimeSubscription';
+import { colors, spacing, borderRadius, typography, shadows } from '../../../../styles/theme';
+import { Button } from '../../../../components/Button';
+import { useToastStore } from '../../../../store/toastStore';
 
 export default function StoryDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,7 +35,7 @@ export default function StoryDetailScreen() {
   } = useContributionStore();
   const [isParticipant, setIsParticipant] = useState(false);
   const [joiningError, setJoiningError] = useState('');
-  const [displayedContent, setDisplayedContent] = useState('');
+  const [paragraphs, setParagraphs] = useState<string[]>([]);
 
   useEffect(() => {
     if (id) {
@@ -51,6 +55,27 @@ export default function StoryDetailScreen() {
     }, [id, fetchStoryDetail, fetchCurrentTurn])
   );
 
+  // Real-time subscription: contributions changes
+  useRealtimeSubscription(
+    'contributions',
+    `story_id=eq.${id}`,
+    {
+      onInsert: () => fetchStoryDetail(id!),
+      onUpdate: () => fetchStoryDetail(id!),
+      onDelete: () => fetchStoryDetail(id!),
+    }
+  );
+
+  // Real-time subscription: turns changes
+  useRealtimeSubscription(
+    'turns',
+    `story_id=eq.${id}`,
+    {
+      onInsert: () => fetchCurrentTurn(id!),
+      onUpdate: () => fetchCurrentTurn(id!),
+    }
+  );
+
   useEffect(() => {
     if (currentStory) {
       const canView = canViewStoryContent(
@@ -59,15 +84,13 @@ export default function StoryDetailScreen() {
       );
 
       if (canView) {
-        let fullContent = currentStory.opening_paragraph;
+        const allParagraphs = [currentStory.opening_paragraph];
         if (currentStory.contributions && currentStory.contributions.length > 0) {
-          fullContent += '\n\n' + currentStory.contributions
-            .map((c: any) => c.text)
-            .join('\n\n');
+          allParagraphs.push(...currentStory.contributions.map((c: any) => c.text));
         }
-        setDisplayedContent(fullContent);
+        setParagraphs(allParagraphs);
       } else {
-        setDisplayedContent('Complete your contribution to read the full story!');
+        setParagraphs(['Complete your contribution to read the full story!']);
       }
     }
   }, [currentStory, userContributionId]);
@@ -82,9 +105,11 @@ export default function StoryDetailScreen() {
     }
   }, [currentStory, user?.id, currentTurn?.id]);
 
+  const { addToast } = useToastStore();
+
   const handleJoin = async () => {
     if (!id || !user?.id) {
-      setJoiningError('User not found');
+      addToast('User not found', 'error');
       return;
     }
 
@@ -92,10 +117,11 @@ export default function StoryDetailScreen() {
       setJoiningError('');
       await joinStory(id, user.id);
       setIsParticipant(true);
-      Alert.alert('Success', 'You have joined the story!');
+      addToast('You have joined the story!', 'success');
     } catch (err) {
-      setJoiningError(err instanceof Error ? err.message : 'Failed to join story');
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to join story');
+      const message = err instanceof Error ? err.message : 'Failed to join story';
+      setJoiningError(message);
+      addToast(message, 'error');
     }
   };
 
@@ -122,36 +148,36 @@ export default function StoryDetailScreen() {
 
   return (
     <ScrollView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{currentStory.title}</Text>
-        <Text style={styles.author}>by {currentStory.creator?.username}</Text>
-        <Text style={styles.status}>
-          {(() => {
-            // Check if global timer has expired
-            const timerExpired = currentStory && currentStory.total_duration && currentStory.created_at
-              ? (Date.now() - new Date(currentStory.created_at).getTime()) / 1000 > currentStory.total_duration
-              : false;
+      <View style={styles.metadataSection}>
+        <View style={styles.statusBadge}>
+          <Text style={styles.statusBadgeText}>
+            {(() => {
+              const timerExpired = currentStory && currentStory.total_duration && currentStory.created_at
+                ? (Date.now() - new Date(currentStory.created_at).getTime()) / 1000 > currentStory.total_duration
+                : false;
 
-            if (timerExpired || currentStory.status === 'completed') {
-              return '✅ Completed';
-            }
-            return '🟢 Active';
-          })()}
-        </Text>
-      </View>
-
-      <View style={styles.info}>
-        <View style={styles.infoItem}>
-          <Text style={styles.infoLabel}>Mode</Text>
-          <Text style={styles.infoValue}>
-            {currentStory.display_mode === 'full' ? 'Full Story' : 'Blind Relay'}
+              if (timerExpired || currentStory.status === 'completed') {
+                return 'Completed';
+              }
+              return 'Active';
+            })()}
           </Text>
         </View>
-        <View style={styles.infoItem}>
-          <Text style={styles.infoLabel}>Visibility</Text>
-          <Text style={styles.infoValue}>
-            {currentStory.visibility === 'public' ? 'Public' : 'Private'}
-          </Text>
+
+        <View style={styles.metadataRow}>
+          <View style={styles.metadataItem}>
+            <Text style={styles.metadataLabel}>Mode</Text>
+            <Text style={styles.metadataValue}>
+              {currentStory.display_mode === 'full' ? 'Full Story' : 'Blind'}
+            </Text>
+          </View>
+          <View style={styles.metadataDivider} />
+          <View style={styles.metadataItem}>
+            <Text style={styles.metadataLabel}>Visibility</Text>
+            <Text style={styles.metadataValue}>
+              {currentStory.visibility === 'public' ? 'Public' : 'Private'}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -168,14 +194,24 @@ export default function StoryDetailScreen() {
         </View>
       )}
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>The Story</Text>
-        <Text style={styles.content}>{displayedContent}</Text>
+      <View style={styles.storyContent}>
+        <View style={styles.storyHeader}>
+          <Text style={styles.storyTitle}>{currentStory.title}</Text>
+          <Text style={styles.storyAuthorLine}>by {currentStory.creator?.username}</Text>
+        </View>
+
+        <View style={styles.narrativeContainer}>
+          {paragraphs.map((para, idx) => (
+            <Text key={idx} style={styles.narrativeParagraph}>
+              {para}
+            </Text>
+          ))}
+        </View>
 
         {currentStory.display_mode === 'blind' && !userContributionId && currentStory.status === 'active' && (
           <View style={styles.blindModeWarning}>
             <Text style={styles.blindModeWarningText}>
-              📖 Blind Mode: You can only see the story after contributing!
+              Blind Mode: You can only see the story after contributing!
             </Text>
           </View>
         )}
@@ -193,45 +229,49 @@ export default function StoryDetailScreen() {
           if (timerExpired || currentStory.status === 'completed') {
             return (
               <View style={styles.completedMessage}>
-                <Text style={styles.completedMessageText}>✅ This story has been completed</Text>
+                <Text style={styles.completedMessageText}>This story has been completed</Text>
               </View>
             );
           }
 
           if (isParticipant && currentStory.status === 'active') {
+            const hasVote = !!currentTurn;
+            const isCreator = user?.id === currentStory.creator_id;
+
             return (
-              <>
-                <TouchableOpacity
-                  style={styles.button}
+              <View style={styles.actionsContainer}>
+                <Button
+                  label="Contribute"
                   onPress={handleContribute}
-                >
-                  <Text style={styles.buttonText}>Contribute</Text>
-                </TouchableOpacity>
-                {currentTurn && (
-                  <TouchableOpacity
-                    style={[styles.button, styles.secondaryButton]}
-                    onPress={() => router.push(`/(app)/story/${id}/vote`)}
-                  >
-                    <Text style={styles.secondaryButtonText}>Vote on Proposals</Text>
-                  </TouchableOpacity>
-                )}
-                {user?.id === currentStory.creator_id && currentTurn && (
-                  <TouchableOpacity
-                    style={[styles.button, styles.manageButton]}
-                    onPress={() => router.push(`/(app)/story/${id}/manage`)}
-                  >
-                    <Text style={styles.manageButtonText}>Manage Turn</Text>
-                  </TouchableOpacity>
-                )}
-              </>
+                  variant="primary"
+                />
+                <View style={styles.actionButtonsRow}>
+                  {hasVote && (
+                    <View style={styles.actionButtonWrapper}>
+                      <Button
+                        label="Vote"
+                        onPress={() => router.push(`/(app)/story/${id}/vote`)}
+                        variant="outline"
+                      />
+                    </View>
+                  )}
+                  {isCreator && hasVote && (
+                    <View style={styles.actionButtonWrapper}>
+                      <Button
+                        label="Manage"
+                        onPress={() => router.push(`/(app)/story/${id}/manage`)}
+                        variant="outline"
+                      />
+                    </View>
+                  )}
+                </View>
+              </View>
             );
           }
 
           if (!isParticipant && currentStory.status === 'active') {
             return (
-              <TouchableOpacity style={styles.button} onPress={handleJoin}>
-                <Text style={styles.buttonText}>Join Story</Text>
-              </TouchableOpacity>
+              <Button label="Join Story" onPress={handleJoin} variant="success" />
             );
           }
 
@@ -245,153 +285,162 @@ export default function StoryDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: colors.neutral[50],
   },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  header: {
-    paddingHorizontal: 16,
-    paddingVertical: 24,
+  metadataSection: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    backgroundColor: colors.neutral.white,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: colors.neutral[200],
   },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 8,
+  statusBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.full,
+    marginBottom: spacing.md,
   },
-  author: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 8,
+  statusBadgeText: {
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.primary,
   },
-  status: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#3b82f6',
-  },
-  info: {
+  metadataRow: {
     flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    backgroundColor: '#f9fafb',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-  },
-  infoItem: {
-    flex: 1,
-  },
-  infoLabel: {
-    fontSize: 12,
-    color: '#666',
-    marginBottom: 4,
-  },
-  infoValue: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  timerSection: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#f9fafb',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-  },
-  timerLabel: {
-    marginBottom: 8,
-  },
-  timerLabelText: {
-    fontSize: 12,
-    color: '#666',
-    fontWeight: '500',
-  },
-  section: {
-    padding: 16,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 12,
-  },
-  blindModeWarning: {
-    marginTop: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: '#fef3c7',
-    borderRadius: 6,
-    borderLeftWidth: 3,
-    borderLeftColor: '#f59e0b',
-  },
-  blindModeWarningText: {
-    fontSize: 13,
-    color: '#92400e',
-    fontWeight: '500',
-  },
-  content: {
-    fontSize: 14,
-    lineHeight: 22,
-    color: '#333',
-    marginBottom: 16,
-  },
-  actions: {
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    gap: 12,
-  },
-  button: {
-    backgroundColor: '#3b82f6',
-    paddingVertical: 12,
-    borderRadius: 8,
     alignItems: 'center',
   },
-  secondaryButton: {
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#3b82f6',
+  metadataItem: {
+    flex: 1,
   },
-  buttonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
+  metadataLabel: {
+    fontSize: typography.fontSize.xs,
+    color: colors.neutral[500],
+    marginBottom: spacing.xs,
+    fontWeight: typography.fontWeight.medium,
   },
-  secondaryButtonText: {
-    color: '#3b82f6',
-    fontSize: 16,
-    fontWeight: 'bold',
+  metadataValue: {
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[900],
   },
-  manageButton: {
-    backgroundColor: '#f59e0b',
+  metadataDivider: {
+    width: 1,
+    height: 40,
+    backgroundColor: colors.neutral[200],
+    marginHorizontal: spacing.md,
   },
-  manageButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
+  timerSection: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.neutral[50],
+    borderBottomWidth: 1,
+    borderBottomColor: colors.neutral[200],
+  },
+  timerLabel: {
+    marginBottom: spacing.sm,
+  },
+  timerLabelText: {
+    fontSize: typography.fontSize.xs,
+    color: colors.neutral[500],
+    fontWeight: typography.fontWeight.medium,
+  },
+  storyContent: {
+    padding: spacing.xl,
+    paddingBottom: spacing['3xl'],
+    backgroundColor: colors.neutral.white,
+  },
+  storyHeader: {
+    alignItems: 'center',
+    marginBottom: spacing.xl,
+    paddingBottom: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.neutral[200],
+  },
+  storyTitle: {
+    fontSize: typography.fontSize['3xl'],
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral[900],
+    textAlign: 'center',
+    marginBottom: spacing.md,
+    lineHeight: 40,
+  },
+  storyAuthorLine: {
+    fontSize: typography.fontSize.base,
+    color: colors.neutral[500],
+    fontStyle: 'italic',
+    textAlign: 'center',
+  },
+  narrativeContainer: {
+    gap: spacing.lg,
+  },
+  narrativeParagraph: {
+    fontSize: typography.fontSize.base,
+    lineHeight: 28,
+    color: colors.neutral[700],
+    textAlign: 'justify',
+    letterSpacing: 0.3,
+    fontStyle: 'italic',
+  },
+  blindModeWarning: {
+    marginTop: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.warningLight,
+    borderRadius: borderRadius.md,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.warning,
+  },
+  blindModeWarningText: {
+    fontSize: typography.fontSize.sm,
+    color: colors.warningDark,
+    fontWeight: typography.fontWeight.medium,
+  },
+  actions: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    gap: spacing.md,
+  },
+  actionsContainer: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    gap: spacing.md,
+  },
+  actionButtonsRow: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  actionButtonWrapper: {
+    flex: 1,
   },
   completedMessage: {
-    backgroundColor: '#d1fae5',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 8,
+    backgroundColor: colors.successLight,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: borderRadius.lg,
     borderLeftWidth: 4,
-    borderLeftColor: '#10b981',
+    borderLeftColor: colors.success,
   },
   completedMessageText: {
-    fontSize: 14,
-    color: '#047857',
-    fontWeight: '600',
+    fontSize: typography.fontSize.base,
+    color: colors.successDark,
+    fontWeight: typography.fontWeight.semibold,
     textAlign: 'center',
   },
   emptyText: {
-    fontSize: 14,
-    color: '#999',
+    fontSize: typography.fontSize.base,
+    color: colors.neutral[400],
   },
   errorText: {
-    color: '#ef4444',
-    marginHorizontal: 16,
-    marginBottom: 16,
-    fontSize: 14,
+    color: colors.danger,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.lg,
+    fontSize: typography.fontSize.sm,
   },
 });

@@ -41,7 +41,7 @@ export function ContributionCard({
             disabled={hasVoted}
           >
             <Text style={[styles.voteButtonText, hasVoted && styles.votedButtonText]}>
-              {hasVoted ? '✓ Voted' : '🗳️ Vote'}
+              {hasVoted ? 'Voted' : 'Vote'}
             </Text>
           </TouchableOpacity>
         )}
