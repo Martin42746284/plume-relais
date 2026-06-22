@@ -193,11 +193,15 @@ export const useContributionStore = create<ContributionStore>((set, get) => ({
         .select('contribution_id')
         .eq('turn_id', turnId)
         .eq('user_id', userId)
-        .single();
+        .limit(1);
 
-      if (error && error.code !== 'PGRST116') throw error;
-      return data?.contribution_id || null;
+      if (error) {
+        console.error('Get user vote error:', error);
+        return null;
+      }
+      return data && data.length > 0 ? data[0].contribution_id : null;
     } catch (error) {
+      console.error('Get user vote exception:', error);
       return null;
     }
   },
@@ -258,9 +262,12 @@ export const useContributionStore = create<ContributionStore>((set, get) => ({
         throw rpcError;
       }
 
-      console.log('Turn closed and canonical update applied');
+      console.log('Turn closed and canonical update applied:', data);
 
       set({ currentTurn: null });
+
+      // Return result data to indicate if story is completed
+      return data;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to close turn';
       console.error('Close turn error:', error);

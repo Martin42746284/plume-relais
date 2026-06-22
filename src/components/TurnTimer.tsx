@@ -49,6 +49,9 @@ export function TurnTimer({ createdAt, duration, durationSeconds, enabled = true
       <Text style={styles.time}>
         {minutes}:{seconds.toString().padStart(2, '0')}
       </Text>
+      {isExpired && (
+        <Text style={styles.expiredText}>⏹️ This turn has ended</Text>
+      )}
     </View>
   );
 }
@@ -75,5 +78,11 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: 'bold',
     color: '#1f2937',
+  },
+  expiredText: {
+    fontSize: 13,
+    color: '#ef4444',
+    fontWeight: '600',
+    marginTop: 8,
   },
 });

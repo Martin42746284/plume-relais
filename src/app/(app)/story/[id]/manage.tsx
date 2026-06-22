@@ -56,12 +56,23 @@ export default function ManageTurnScreen() {
 
     try {
       console.log('Calling closeTurn with:', currentTurn.id, winningContribution.id);
-      await closeTurn(currentTurn.id, winningContribution.id);
-      console.log('Close turn successful!');
+      const result = await closeTurn(currentTurn.id, winningContribution.id);
+      console.log('Close turn successful!', result);
 
-      const message = hasTie
-        ? `There was a tie! "${winningContribution.text}" was selected randomly. New turn created.`
-        : `"${winningContribution.text}" won! New turn created.`;
+      const storyCompleted = result?.story_completed;
+
+      let message = '';
+      if (hasTie) {
+        message = `There was a tie! "${winningContribution.text}" was selected randomly.`;
+      } else {
+        message = `"${winningContribution.text}" won!`;
+      }
+
+      if (storyCompleted) {
+        message += '\n\n✅ Story completed! Global timer has expired.';
+      } else {
+        message += '\n\nNew turn created. Let the story continue!';
+      }
 
       Alert.alert('Success', message);
       router.back();

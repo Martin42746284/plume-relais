@@ -22,9 +22,12 @@ export default function CreateStoryScreen() {
   const [openingParagraph, setOpeningParagraph] = useState('');
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
   const [maxContributions, setMaxContributions] = useState('10');
-  const [turnDuration, setTurnDuration] = useState('3600');
+  const [totalDuration, setTotalDuration] = useState('3600');
   const [displayMode, setDisplayMode] = useState<'full' | 'blind'>('full');
   const [error, setError] = useState('');
+
+  // Fixed turn duration (10 minutes) - managed manually by creator
+  const TURN_DURATION = 600;
 
   const handleCreate = async () => {
     setError('');
@@ -46,15 +49,15 @@ export default function CreateStoryScreen() {
 
     try {
       const maxContribsNum = parseInt(maxContributions);
-      const turnDurationNum = parseInt(turnDuration);
+      const totalDurationNum = parseInt(totalDuration);
 
       if (isNaN(maxContribsNum) || maxContribsNum < 1) {
         setError('Max contributions must be a number greater than 0');
         return;
       }
 
-      if (isNaN(turnDurationNum) || turnDurationNum < 60) {
-        setError('Turn duration must be at least 60 seconds');
+      if (isNaN(totalDurationNum) || totalDurationNum < 60) {
+        setError('Total duration must be at least 60 seconds');
         return;
       }
 
@@ -64,7 +67,8 @@ export default function CreateStoryScreen() {
         opening_paragraph: openingParagraph.trim(),
         visibility,
         max_contributions: maxContribsNum,
-        turn_duration: turnDurationNum,
+        turn_duration: TURN_DURATION,
+        total_duration: totalDurationNum,
         display_mode: displayMode,
         status: 'active',
       });
@@ -205,19 +209,22 @@ export default function CreateStoryScreen() {
               placeholderTextColor="#999"
             />
           </View>
+        </View>
 
-          <View style={[styles.field, styles.fieldHalf]}>
-            <Text style={styles.label}>Turn Duration (sec)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="3600"
-              value={turnDuration}
-              onChangeText={setTurnDuration}
-              editable={!loading}
-              keyboardType="number-pad"
-              placeholderTextColor="#999"
-            />
-          </View>
+        <View style={styles.field}>
+          <Text style={styles.label}>Total Story Duration (sec) *</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="3600"
+            value={totalDuration}
+            onChangeText={setTotalDuration}
+            editable={!loading}
+            keyboardType="number-pad"
+            placeholderTextColor="#999"
+          />
+          <Text style={styles.helperText}>
+            The story will automatically complete when this timer expires
+          </Text>
         </View>
 
         {error && <Text style={styles.errorText}>{error}</Text>}
@@ -330,6 +337,12 @@ const styles = StyleSheet.create({
     color: '#ef4444',
     marginBottom: 16,
     fontSize: 14,
+  },
+  helperText: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 6,
+    fontStyle: 'italic',
   },
   button: {
     backgroundColor: '#3b82f6',

@@ -15,6 +15,7 @@ import { useAuthStore } from '../../../../store/authStore';
 import { useContributionStore } from '../../../../store/contributionStore';
 import { TurnTimer } from '../../../../components/TurnTimer';
 import { canViewStoryContent } from '../../../../utils/visibilityRules';
+import { supabase } from '../../../../utils/supabase';
 
 export default function StoryDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -125,7 +126,17 @@ export default function StoryDetailScreen() {
         <Text style={styles.title}>{currentStory.title}</Text>
         <Text style={styles.author}>by {currentStory.creator?.username}</Text>
         <Text style={styles.status}>
-          {currentStory.status === 'active' ? '🟢 Active' : '✅ Completed'}
+          {(() => {
+            // Check if global timer has expired
+            const timerExpired = currentStory && currentStory.total_duration && currentStory.created_at
+              ? (Date.now() - new Date(currentStory.created_at).getTime()) / 1000 > currentStory.total_duration
+              : false;
+
+            if (timerExpired || currentStory.status === 'completed') {
+              return '✅ Completed';
+            }
+            return '🟢 Active';
+          })()}
         </Text>
       </View>
 
@@ -144,12 +155,15 @@ export default function StoryDetailScreen() {
         </View>
       </View>
 
-      {currentTurn && currentStory.turn_duration > 0 && (
+      {currentStory && currentStory.total_duration && currentStory.total_duration > 0 && (
         <View style={styles.timerSection}>
+          <View style={styles.timerLabel}>
+            <Text style={styles.timerLabelText}>Story Duration Remaining</Text>
+          </View>
           <TurnTimer
-            createdAt={currentTurn.created_at}
-            duration={currentStory.turn_duration}
-            enabled={currentStory.status === 'active' && currentTurn.status === 'open'}
+            createdAt={currentStory.created_at}
+            duration={currentStory.total_duration}
+            enabled={currentStory.status === 'active'}
           />
         </View>
       )}
@@ -170,27 +184,59 @@ export default function StoryDetailScreen() {
       {joiningError && <Text style={styles.errorText}>{joiningError}</Text>}
 
       <View style={styles.actions}>
-        {isParticipant && currentStory.status === 'active' ? (
-          <>
-            <TouchableOpacity style={styles.button} onPress={handleContribute}>
-              <Text style={styles.buttonText}>Contribute</Text>
-            </TouchableOpacity>
-            {currentTurn && (
-              <TouchableOpacity style={[styles.button, styles.secondaryButton]} onPress={() => router.push(`/(app)/story/${id}/vote`)}>
-                <Text style={styles.secondaryButtonText}>Vote on Proposals</Text>
+        {(() => {
+          // Check if global timer has expired
+          const timerExpired = currentStory && currentStory.total_duration && currentStory.created_at
+            ? (Date.now() - new Date(currentStory.created_at).getTime()) / 1000 > currentStory.total_duration
+            : false;
+
+          if (timerExpired || currentStory.status === 'completed') {
+            return (
+              <View style={styles.completedMessage}>
+                <Text style={styles.completedMessageText}>✅ This story has been completed</Text>
+              </View>
+            );
+          }
+
+          if (isParticipant && currentStory.status === 'active') {
+            return (
+              <>
+                <TouchableOpacity
+                  style={styles.button}
+                  onPress={handleContribute}
+                >
+                  <Text style={styles.buttonText}>Contribute</Text>
+                </TouchableOpacity>
+                {currentTurn && (
+                  <TouchableOpacity
+                    style={[styles.button, styles.secondaryButton]}
+                    onPress={() => router.push(`/(app)/story/${id}/vote`)}
+                  >
+                    <Text style={styles.secondaryButtonText}>Vote on Proposals</Text>
+                  </TouchableOpacity>
+                )}
+                {user?.id === currentStory.creator_id && currentTurn && (
+                  <TouchableOpacity
+                    style={[styles.button, styles.manageButton]}
+                    onPress={() => router.push(`/(app)/story/${id}/manage`)}
+                  >
+                    <Text style={styles.manageButtonText}>Manage Turn</Text>
+                  </TouchableOpacity>
+                )}
+              </>
+            );
+          }
+
+          if (!isParticipant && currentStory.status === 'active') {
+            return (
+              <TouchableOpacity style={styles.button} onPress={handleJoin}>
+                <Text style={styles.buttonText}>Join Story</Text>
               </TouchableOpacity>
-            )}
-            {user?.id === currentStory.creator_id && currentTurn && (
-              <TouchableOpacity style={[styles.button, styles.manageButton]} onPress={() => router.push(`/(app)/story/${id}/manage`)}>
-                <Text style={styles.manageButtonText}>Manage Turn</Text>
-              </TouchableOpacity>
-            )}
-          </>
-        ) : !isParticipant && currentStory.status === 'active' ? (
-          <TouchableOpacity style={styles.button} onPress={handleJoin}>
-            <Text style={styles.buttonText}>Join Story</Text>
-          </TouchableOpacity>
-        ) : null}
+            );
+          }
+
+          return null;
+        })()}
       </View>
     </ScrollView>
   );
@@ -254,6 +300,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#e5e7eb',
   },
+  timerLabel: {
+    marginBottom: 8,
+  },
+  timerLabelText: {
+    fontSize: 12,
+    color: '#666',
+    fontWeight: '500',
+  },
   section: {
     padding: 16,
   },
@@ -315,6 +369,20 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  completedMessage: {
+    backgroundColor: '#d1fae5',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#10b981',
+  },
+  completedMessageText: {
+    fontSize: 14,
+    color: '#047857',
+    fontWeight: '600',
+    textAlign: 'center',
   },
   emptyText: {
     fontSize: 14,

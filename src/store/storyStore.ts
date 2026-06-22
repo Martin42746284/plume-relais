@@ -9,6 +9,7 @@ export interface Story {
   visibility: 'public' | 'private';
   max_contributions: number;
   turn_duration: number;
+  total_duration?: number;
   display_mode: 'full' | 'blind';
   status: 'active' | 'completed';
   cover_image_url?: string;
@@ -258,6 +259,7 @@ export const useStoryStore = create<StoryStore>((set, get) => ({
         visibility: story.visibility,
         max_contributions: story.max_contributions || 10,
         turn_duration: story.turn_duration || 3600,
+        total_duration: story.total_duration || 86400,
         display_mode: story.display_mode || 'full',
         status: story.status || 'active',
       };

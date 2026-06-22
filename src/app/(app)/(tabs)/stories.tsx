@@ -53,23 +53,48 @@ export default function StoriesScreen() {
     router.push(`/(app)/story/${storyId}`);
   };
 
-  const StoryCard = ({ story }: { story: any }) => (
-    <TouchableOpacity
-      style={styles.storyCard}
-      onPress={() => handleStoryPress(story.id)}
-    >
-      <Text style={styles.storyTitle} numberOfLines={2}>
-        {story.title}
-      </Text>
-      <Text style={styles.storyAuthor}>{story.creator?.username}</Text>
-      <Text style={styles.storyStatus}>
-        {story.status === 'active' ? '🟢 Active' : '✅ Completed'}
-      </Text>
-    </TouchableOpacity>
-  );
+  const StoryCard = ({ story }: { story: any }) => {
+    // Check if global timer has expired
+    const timerExpired = story && story.total_duration && story.created_at
+      ? (Date.now() - new Date(story.created_at).getTime()) / 1000 > story.total_duration
+      : false;
+
+    const isCompleted = timerExpired || story.status === 'completed';
+
+    return (
+      <TouchableOpacity
+        style={styles.storyCard}
+        onPress={() => handleStoryPress(story.id)}
+      >
+        <Text style={styles.storyTitle} numberOfLines={2}>
+          {story.title}
+        </Text>
+        <Text style={styles.storyAuthor}>{story.creator?.username}</Text>
+        <Text style={styles.storyStatus}>
+          {isCompleted ? '✅ Completed' : '🟢 Active'}
+        </Text>
+      </TouchableOpacity>
+    );
+  };
+
+  // Check if timer has expired for a story
+  const isStoryExpired = (story: any) => {
+    return story && story.total_duration && story.created_at
+      ? (Date.now() - new Date(story.created_at).getTime()) / 1000 > story.total_duration
+      : false;
+  };
+
+  // Get truly completed stories (either DB status='completed' OR timer expired)
+  const actuallyCompletedStories = [
+    ...completedStories,
+    ...openStories.filter(story => isStoryExpired(story))
+  ];
+
+  // Get truly open stories (status='active' AND timer NOT expired)
+  const actuallyOpenStories = openStories.filter(story => !isStoryExpired(story));
 
   const currentStories =
-    activeTab === 'my' ? myStories : activeTab === 'open' ? openStories : completedStories;
+    activeTab === 'my' ? myStories : activeTab === 'open' ? actuallyOpenStories : actuallyCompletedStories;
 
   return (
     <View style={styles.container}>

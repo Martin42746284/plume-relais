@@ -51,18 +51,6 @@ export default function VoteScreen() {
     }
   }, [currentTurn?.id]);
 
-  // Setup realtime subscriptions for live vote count updates (only if turn exists)
-  const filter = currentTurn?.id ? `turn_id=eq.${currentTurn.id}` : null;
-  useRealtimeSubscription(
-    'votes',
-    filter || '',
-    () => {
-      if (currentTurn?.id) {
-        fetchTurnContributions(currentTurn.id);
-      }
-    }
-  );
-
   const handleVote = async (contributionId: string) => {
     if (!currentTurn?.id || !user?.id) {
       return;
@@ -122,15 +110,6 @@ export default function VoteScreen() {
         </Text>
       </View>
 
-      {currentTurn && currentStory && (
-        <View style={styles.timerSection}>
-          <TurnTimer
-            createdAt={currentTurn.created_at}
-            duration={currentStory.turn_duration}
-            enabled={currentTurn.status === 'open'}
-          />
-        </View>
-      )}
 
       {turnContributions.length === 0 ? (
         <View style={[styles.center, { paddingTop: 50 }]}>

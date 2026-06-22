@@ -40,6 +40,7 @@ export default function ContributeScreen() {
       : currentStory.opening_paragraph
   ) : '';
 
+
   const handleSubmit = async () => {
     setError('');
 
@@ -57,6 +58,7 @@ export default function ContributeScreen() {
       setError('No active turn found for this story');
       return;
     }
+
 
     try {
       await submitContribution(id, currentTurn.id, user.id, text.trim());
@@ -89,15 +91,6 @@ export default function ContributeScreen() {
         <Text style={styles.storyTitle}>{currentStory?.title}</Text>
       </View>
 
-      {currentTurn && (
-        <View style={styles.timerSection}>
-          <TurnTimer
-            createdAt={currentTurn.created_at}
-            duration={currentStory?.turn_duration}
-            enabled={true}
-          />
-        </View>
-      )}
 
       <View style={styles.preview}>
         <Text style={styles.previewLabel}>
