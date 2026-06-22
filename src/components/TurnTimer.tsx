@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 
 interface TurnTimerProps {
-  createdAt: string;
+  createdAt: string | undefined;
   duration?: number;
   durationSeconds?: number;
   enabled?: boolean;
@@ -14,7 +14,7 @@ export function TurnTimer({ createdAt, duration, durationSeconds, enabled = true
   const [timeRemaining, setTimeRemaining] = useState(0);
 
   useEffect(() => {
-    if (!enabled || finalDuration === 0) return;
+    if (!enabled || finalDuration === 0 || !createdAt) return;
 
     const calculateTimeRemaining = () => {
       const created = new Date(createdAt).getTime();

@@ -1,4 +1,5 @@
-import { View, Text, StyleSheet, Animated, useEffect } from 'react-native';
+import { useEffect } from 'react';
+import { View, Text, StyleSheet, Animated } from 'react-native';
 import { colors, spacing, borderRadius, typography } from '../styles/theme';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
