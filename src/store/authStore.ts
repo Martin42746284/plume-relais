@@ -57,19 +57,18 @@ export const useAuthStore = create<AuthStore>((set) => ({
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
+        options: {
+          data: {
+            username: username,
+          },
+        },
       });
 
       if (error) throw error;
       if (!data.user) throw new Error('No user returned');
 
-      // Create profile
-      const { error: profileError } = await supabase.from('profiles').insert({
-        id: data.user.id,
-        email,
-        username,
-      });
-
-      if (profileError) throw profileError;
+      // Profile is created automatically by PostgreSQL trigger
+      // The trigger will extract the username from user_metadata
 
       set({ user: data.user });
     } catch (error) {

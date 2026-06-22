@@ -1,20 +1,6 @@
 import { create } from 'zustand';
 import { supabase } from '../utils/supabase';
 
-export interface Contribution {
-  id: string;
-  turn_id: string;
-  story_id: string;
-  user_id: string;
-  text: string;
-  vote_count: number;
-  is_canon: boolean;
-  created_at: string;
-  creator?: {
-    username: string;
-  };
-}
-
 export interface Turn {
   id: string;
   story_id: string;
@@ -26,31 +12,38 @@ export interface Turn {
   closed_at?: string;
 }
 
+export interface Contribution {
+  id: string;
+  turn_id: string;
+  story_id: string;
+  user_id: string;
+  text: string;
+  vote_count: number;
+  is_canon: boolean;
+  created_at: string;
+  creator?: { username: string };
+}
+
 interface ContributionStore {
-  turns: Turn[];
-  contributions: Contribution[];
   currentTurn: Turn | null;
-  userVote: Contribution | null;
+  turnContributions: Contribution[];
   userContributionId: string | null;
   loading: boolean;
   error: string | null;
 
   fetchCurrentTurn: (storyId: string) => Promise<void>;
   fetchTurnContributions: (turnId: string) => Promise<void>;
-  submitContribution: (turnId: string, storyId: string, userId: string, text: string) => Promise<void>;
+  submitContribution: (storyId: string, turnId: string, userId: string, text: string) => Promise<void>;
   submitVote: (turnId: string, contributionId: string, userId: string) => Promise<void>;
-  getUserVoteForTurn: (turnId: string, userId: string) => Promise<void>;
-  getUserContributionForTurn: (turnId: string, userId: string) => Promise<void>;
-  closeTurnAndSelectWinner: (turnId: string) => Promise<void>;
-  createNextTurn: (storyId: string, creatorId: string) => Promise<void>;
-  setUserContributionId: (id: string | null) => void;
+  getUserContributionForTurn: (turnId: string, userId: string) => Promise<string | null>;
+  getUserVoteForTurn: (turnId: string, userId: string) => Promise<string | null>;
+  getWinningContribution: (turnId: string) => Promise<Contribution | null>;
+  closeTurn: (turnId: string, winningContributionId: string) => Promise<void>;
 }
 
 export const useContributionStore = create<ContributionStore>((set, get) => ({
-  turns: [],
-  contributions: [],
   currentTurn: null,
-  userVote: null,
+  turnContributions: [],
   userContributionId: null,
   loading: false,
   error: null,
@@ -64,36 +57,12 @@ export const useContributionStore = create<ContributionStore>((set, get) => ({
         .eq('story_id', storyId)
         .eq('status', 'open')
         .order('turn_number', { ascending: false })
-        .limit(1)
-        .single();
+        .limit(1);
 
-      if (error && error.code !== 'PGRST116') {
-        throw error;
-      }
-
-      if (data) {
-        set({ currentTurn: data as Turn });
-      } else {
-        // Create first turn if none exists
-        const { data: newTurn } = await supabase
-          .from('turns')
-          .insert([
-            {
-              story_id: storyId,
-              turn_number: 1,
-              status: 'open',
-              creator_id: 'system', // Should be the story creator
-            },
-          ])
-          .select()
-          .single();
-
-        if (newTurn) {
-          set({ currentTurn: newTurn as Turn });
-        }
-      }
+      if (error) throw error;
+      set({ currentTurn: data && data.length > 0 ? data[0] : null });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to fetch current turn';
+      const message = error instanceof Error ? error.message : 'Failed to fetch turn';
       set({ error: message });
     } finally {
       set({ loading: false });
@@ -110,10 +79,11 @@ export const useContributionStore = create<ContributionStore>((set, get) => ({
           creator:user_id(username)
         `)
         .eq('turn_id', turnId)
+        .eq('is_canon', false)
         .order('vote_count', { ascending: false });
 
       if (error) throw error;
-      set({ contributions: data as Contribution[] });
+      set({ turnContributions: data as Contribution[] });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to fetch contributions';
       set({ error: message });
@@ -122,27 +92,24 @@ export const useContributionStore = create<ContributionStore>((set, get) => ({
     }
   },
 
-  submitContribution: async (turnId: string, storyId: string, userId: string, text: string) => {
+  submitContribution: async (storyId: string, turnId: string, userId: string, text: string) => {
     set({ loading: true, error: null });
     try {
       const { data, error } = await supabase
         .from('contributions')
-        .insert([
-          {
-            turn_id: turnId,
-            story_id: storyId,
-            user_id: userId,
-            text,
-          },
-        ])
+        .insert([{
+          story_id: storyId,
+          turn_id: turnId,
+          user_id: userId,
+          text: text.trim(),
+          vote_count: 0,
+          is_canon: false,
+        }])
         .select()
         .single();
 
       if (error) throw error;
-
-      set((state) => ({
-        contributions: [...state.contributions, data as Contribution],
-      }));
+      set({ userContributionId: data.id });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to submit contribution';
       set({ error: message });
@@ -155,73 +122,51 @@ export const useContributionStore = create<ContributionStore>((set, get) => ({
   submitVote: async (turnId: string, contributionId: string, userId: string) => {
     set({ loading: true, error: null });
     try {
-      // First, remove any existing vote for this user in this turn
-      await supabase
+      // First, check if user already voted in this turn
+      const { data: existingVotes } = await supabase
         .from('votes')
-        .delete()
+        .select('contribution_id')
         .eq('turn_id', turnId)
         .eq('user_id', userId);
 
+      // If voting for the same contribution again, just return
+      if (existingVotes && existingVotes.length > 0 && existingVotes[0].contribution_id === contributionId) {
+        set({ loading: false });
+        return;
+      }
+
+      // Delete previous vote if exists
+      if (existingVotes && existingVotes.length > 0) {
+        const previousContributionId = existingVotes[0].contribution_id;
+        await supabase
+          .from('votes')
+          .delete()
+          .eq('turn_id', turnId)
+          .eq('user_id', userId);
+      }
+
       // Insert new vote
-      const { error: voteError } = await supabase
+      const { error } = await supabase
         .from('votes')
-        .insert([
-          {
-            turn_id: turnId,
-            contribution_id: contributionId,
-            user_id: userId,
-          },
-        ]);
+        .insert([{
+          turn_id: turnId,
+          contribution_id: contributionId,
+          user_id: userId,
+        }]);
 
-      if (voteError) throw voteError;
+      if (error) throw error;
 
-      // Update vote count
-      const { data: votes } = await supabase
-        .from('votes')
-        .select('id')
-        .eq('contribution_id', contributionId);
+      // Wait a moment for triggers to update vote_count
+      await new Promise(resolve => setTimeout(resolve, 100));
 
-      await supabase
-        .from('contributions')
-        .update({ vote_count: votes?.length || 0 })
-        .eq('id', contributionId);
-
-      // Update local state
-      set((state) => ({
-        contributions: state.contributions.map((c) =>
-          c.id === contributionId ? { ...c, vote_count: (votes?.length || 0) } : c
-        ),
-        userVote: state.contributions.find((c) => c.id === contributionId) || null,
-      }));
+      // Reload contributions to show updated vote count
+      await get().fetchTurnContributions(turnId);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to submit vote';
+      const message = error instanceof Error ? error.message : 'Failed to vote';
       set({ error: message });
       throw error;
     } finally {
       set({ loading: false });
-    }
-  },
-
-  getUserVoteForTurn: async (turnId: string, userId: string) => {
-    try {
-      const { data, error } = await supabase
-        .from('votes')
-        .select(`
-          contributions(*)
-        `)
-        .eq('turn_id', turnId)
-        .eq('user_id', userId)
-        .single();
-
-      if (error && error.code !== 'PGRST116') {
-        throw error;
-      }
-
-      if (data && data.contributions) {
-        set({ userVote: data.contributions as Contribution });
-      }
-    } catch (error) {
-      // Silent error - no vote found is OK
     }
   },
 
@@ -234,106 +179,95 @@ export const useContributionStore = create<ContributionStore>((set, get) => ({
         .eq('user_id', userId)
         .single();
 
-      if (error && error.code !== 'PGRST116') {
-        throw error;
-      }
-
-      if (data) {
-        set({ userContributionId: data.id });
-      }
+      if (error && error.code !== 'PGRST116') throw error;
+      return data?.id || null;
     } catch (error) {
-      // Silent error - no contribution found is OK
+      return null;
     }
   },
 
-  createNextTurn: async (storyId: string, creatorId: string) => {
-    set({ loading: true, error: null });
+  getUserVoteForTurn: async (turnId: string, userId: string) => {
     try {
-      // Get the last turn number
-      const { data: lastTurn } = await supabase
-        .from('turns')
-        .select('turn_number')
-        .eq('story_id', storyId)
-        .order('turn_number', { ascending: false })
-        .limit(1)
-        .single();
-
-      const nextTurnNumber = (lastTurn?.turn_number || 0) + 1;
-
       const { data, error } = await supabase
-        .from('turns')
-        .insert([
-          {
-            story_id: storyId,
-            turn_number: nextTurnNumber,
-            status: 'open',
-            creator_id: creatorId,
-          },
-        ])
-        .select()
+        .from('votes')
+        .select('contribution_id')
+        .eq('turn_id', turnId)
+        .eq('user_id', userId)
         .single();
 
-      if (error) throw error;
-
-      set({ currentTurn: data as Turn });
+      if (error && error.code !== 'PGRST116') throw error;
+      return data?.contribution_id || null;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to create next turn';
-      set({ error: message });
-      throw error;
-    } finally {
-      set({ loading: false });
+      return null;
     }
   },
 
-  closeTurnAndSelectWinner: async (turnId: string) => {
-    set({ loading: true, error: null });
+  getWinningContribution: async (turnId: string) => {
     try {
-      // Get highest voted contribution
-      const { data: contributions } = await supabase
+      const { data, error } = await supabase
         .from('contributions')
-        .select('*')
+        .select(`
+          *,
+          creator:user_id(username)
+        `)
         .eq('turn_id', turnId)
+        .eq('is_canon', false)
         .order('vote_count', { ascending: false })
         .limit(1)
         .single();
 
-      if (!contributions) throw new Error('No contributions found');
+      if (error && error.code !== 'PGRST116') throw error;
+      return data as Contribution || null;
+    } catch (error) {
+      return null;
+    }
+  },
 
-      // Update turn
-      await supabase
+  closeTurn: async (turnId: string, winningContributionId: string) => {
+    set({ loading: true, error: null });
+    try {
+      console.log('Closing turn:', turnId, 'with winner:', winningContributionId);
+
+      // Get the turn details to find story_id and turn_number
+      const { data: turn, error: turnError } = await supabase
         .from('turns')
-        .update({
-          status: 'closed',
-          winning_contribution_id: contributions.id,
-          closed_at: new Date().toISOString(),
-        })
-        .eq('id', turnId);
+        .select('story_id, turn_number, creator_id')
+        .eq('id', turnId)
+        .single();
 
-      // Mark winner as canon
-      await supabase
-        .from('contributions')
-        .update({ is_canon: true })
-        .eq('id', contributions.id);
+      if (turnError) {
+        console.error('Turn fetch error:', turnError);
+        throw turnError;
+      }
+      if (!turn) throw new Error('Turn not found');
 
-      set((state) => ({
-        currentTurn: state.currentTurn
-          ? {
-              ...state.currentTurn,
-              status: 'closed',
-              winning_contribution_id: contributions.id,
-            }
-          : null,
-      }));
+      console.log('Turn details:', turn);
+
+      // Close the current turn and mark winning contribution as canon
+      const { data, error: rpcError } = await supabase
+        .rpc('close_turn_and_mark_canon', {
+          p_turn_id: turnId,
+          p_contribution_id: winningContributionId,
+          p_story_id: turn.story_id,
+          p_turn_number: turn.turn_number,
+          p_creator_id: turn.creator_id,
+        });
+
+      if (rpcError) {
+        console.error('RPC close turn error:', rpcError);
+        throw rpcError;
+      }
+
+      console.log('Turn closed and canonical update applied');
+
+      set({ currentTurn: null });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to close turn';
+      console.error('Close turn error:', error);
       set({ error: message });
       throw error;
     } finally {
       set({ loading: false });
     }
-  },
-
-  setUserContributionId: (id: string | null) => {
-    set({ userContributionId: id });
   },
 }));

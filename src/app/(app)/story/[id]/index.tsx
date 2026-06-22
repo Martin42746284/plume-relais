@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   View,
   Text,
@@ -8,13 +9,12 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
-import { useStoryStore } from '../../../store/storyStore';
-import { useAuthStore } from '../../../store/authStore';
-import { useContributionStore } from '../../../store/contributionStore';
-import { TurnTimer } from '../../../components/TurnTimer';
-import { canViewStoryContent, formatBlindStoryPreview } from '../../../utils/visibilityRules';
-import { useRealtimeSubscription } from '../../../hooks/useRealtimeSubscription';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useStoryStore } from '../../../../store/storyStore';
+import { useAuthStore } from '../../../../store/authStore';
+import { useContributionStore } from '../../../../store/contributionStore';
+import { TurnTimer } from '../../../../components/TurnTimer';
+import { canViewStoryContent } from '../../../../utils/visibilityRules';
 
 export default function StoryDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -39,44 +39,25 @@ export default function StoryDetailScreen() {
     }
   }, [id]);
 
-  // Setup realtime subscriptions for contributions
-  useRealtimeSubscription(
-    'contributions',
-    `story_id=eq.${id}`,
-    (newContribution) => {
-      if (currentTurn?.id === newContribution.turn_id) {
-        fetchTurnContributions(currentTurn.id);
+  // Refresh when screen is focused (after returning from manage turn)
+  useFocusEffect(
+    useCallback(() => {
+      if (id) {
+        console.log('Refreshing story detail on screen focus');
+        fetchStoryDetail(id);
+        fetchCurrentTurn(id);
       }
-    },
-    (updatedContribution) => {
-      if (currentTurn?.id === updatedContribution.turn_id) {
-        fetchTurnContributions(currentTurn.id);
-      }
-    }
-  );
-
-  // Setup realtime subscriptions for turns
-  useRealtimeSubscription(
-    'turns',
-    `story_id=eq.${id}`,
-    () => {
-      fetchCurrentTurn(id);
-    },
-    () => {
-      fetchCurrentTurn(id);
-    }
+    }, [id, fetchStoryDetail, fetchCurrentTurn])
   );
 
   useEffect(() => {
     if (currentStory) {
-      // Determine what content to show based on visibility rules
       const canView = canViewStoryContent(
         currentStory.display_mode,
         !!userContributionId
       );
 
       if (canView) {
-        // Build full story content
         let fullContent = currentStory.opening_paragraph;
         if (currentStory.contributions && currentStory.contributions.length > 0) {
           fullContent += '\n\n' + currentStory.contributions
@@ -85,7 +66,6 @@ export default function StoryDetailScreen() {
         }
         setDisplayedContent(fullContent);
       } else {
-        // In blind mode before contribution, show message
         setDisplayedContent('Complete your contribution to read the full story!');
       }
     }
@@ -93,10 +73,8 @@ export default function StoryDetailScreen() {
 
   useEffect(() => {
     if (currentStory && user?.id) {
-      // Check if user is a participant
       setIsParticipant(currentStory.creator_id === user.id);
 
-      // If participant, check if they've already contributed
       if (currentTurn?.id) {
         getUserContributionForTurn(currentTurn.id, user.id);
       }
@@ -166,7 +144,7 @@ export default function StoryDetailScreen() {
         </View>
       </View>
 
-      {currentTurn && (
+      {currentTurn && currentStory.turn_duration > 0 && (
         <View style={styles.timerSection}>
           <TurnTimer
             createdAt={currentTurn.created_at}
@@ -200,6 +178,11 @@ export default function StoryDetailScreen() {
             {currentTurn && (
               <TouchableOpacity style={[styles.button, styles.secondaryButton]} onPress={() => router.push(`/(app)/story/${id}/vote`)}>
                 <Text style={styles.secondaryButtonText}>Vote on Proposals</Text>
+              </TouchableOpacity>
+            )}
+            {user?.id === currentStory.creator_id && currentTurn && (
+              <TouchableOpacity style={[styles.button, styles.manageButton]} onPress={() => router.push(`/(app)/story/${id}/manage`)}>
+                <Text style={styles.manageButtonText}>Manage Turn</Text>
               </TouchableOpacity>
             )}
           </>
@@ -299,26 +282,6 @@ const styles = StyleSheet.create({
     color: '#333',
     marginBottom: 16,
   },
-  contributions: {
-    marginTop: 16,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#e5e7eb',
-  },
-  contribution: {
-    marginBottom: 16,
-  },
-  contributionAuthor: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#666',
-    marginBottom: 4,
-  },
-  contributionText: {
-    fontSize: 14,
-    lineHeight: 22,
-    color: '#333',
-  },
   actions: {
     paddingHorizontal: 16,
     paddingVertical: 16,
@@ -342,6 +305,14 @@ const styles = StyleSheet.create({
   },
   secondaryButtonText: {
     color: '#3b82f6',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  manageButton: {
+    backgroundColor: '#f59e0b',
+  },
+  manageButtonText: {
+    color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
   },

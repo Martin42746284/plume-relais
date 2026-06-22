@@ -11,6 +11,7 @@ export default function RegisterScreen() {
   const [username, setUsername] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [localError, setLocalError] = useState('');
+  const [signupSuccess, setSignupSuccess] = useState(false);
 
   const handleRegister = async () => {
     setLocalError('');
@@ -31,11 +32,30 @@ export default function RegisterScreen() {
 
     try {
       await signUp(email, password, username);
-      router.replace('/(auth)/login');
+      setSignupSuccess(true);
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Registration failed');
     }
   };
+
+  if (signupSuccess) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.title}>Check Your Email</Text>
+        <View style={styles.successBox}>
+          <Text style={styles.successText}>
+            A confirmation email has been sent to {email}. Please click the link in the email to verify your account before logging in.
+          </Text>
+          <TouchableOpacity
+            style={styles.button}
+            onPress={() => router.replace('/(auth)/login')}
+          >
+            <Text style={styles.buttonText}>Back to Login</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -172,5 +192,19 @@ const styles = StyleSheet.create({
     color: '#3b82f6',
     fontSize: 14,
     fontWeight: 'bold',
+  },
+  successBox: {
+    marginTop: 40,
+    padding: 20,
+    backgroundColor: '#f0fdf4',
+    borderRadius: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#22c55e',
+  },
+  successText: {
+    fontSize: 16,
+    color: '#15803d',
+    marginBottom: 20,
+    lineHeight: 24,
   },
 });

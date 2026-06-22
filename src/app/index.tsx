@@ -5,7 +5,10 @@ export default function Index() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace('/(auth)/login');
+    const timer = setTimeout(() => {
+      router.replace('/(auth)/login');
+    }, 0);
+    return () => clearTimeout(timer);
   }, [router]);
 
   return null;

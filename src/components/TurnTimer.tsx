@@ -1,70 +1,79 @@
-import React, { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { useTurnTimer } from '../hooks/useTurnTimer';
 
 interface TurnTimerProps {
-  createdAt: string | null | undefined;
-  duration: number | null | undefined;
+  createdAt: string;
+  duration?: number;
+  durationSeconds?: number;
   enabled?: boolean;
-  onTimeUp?: () => void;
+  onExpire?: () => void;
 }
 
-export const TurnTimer = ({ createdAt, duration, enabled = true, onTimeUp }: TurnTimerProps) => {
-  const { timeRemaining, isTimeUp, formattedTime } = useTurnTimer(createdAt, duration, enabled);
+export function TurnTimer({ createdAt, duration, durationSeconds, enabled = true, onExpire }: TurnTimerProps) {
+  const finalDuration = durationSeconds || duration || 0;
+  const [timeRemaining, setTimeRemaining] = useState(0);
 
-  // Call onTimeUp when time is up
   useEffect(() => {
-    if (isTimeUp && onTimeUp) {
-      onTimeUp();
-    }
-  }, [isTimeUp, onTimeUp]);
+    if (!enabled || finalDuration === 0) return;
 
-  const isWarning = timeRemaining > 0 && timeRemaining <= 300; // 5 minutes
+    const calculateTimeRemaining = () => {
+      const created = new Date(createdAt).getTime();
+      const now = new Date().getTime();
+      const elapsed = (now - created) / 1000;
+      const remaining = Math.max(0, finalDuration - elapsed);
+
+      setTimeRemaining(remaining);
+
+      if (remaining === 0 && onExpire) {
+        onExpire();
+      }
+    };
+
+    calculateTimeRemaining();
+    const interval = setInterval(calculateTimeRemaining, 1000);
+
+    return () => clearInterval(interval);
+  }, [createdAt, finalDuration, enabled, onExpire]);
+
+  if (!enabled || finalDuration === 0) {
+    return null;
+  }
+
+  const minutes = Math.floor(timeRemaining / 60);
+  const seconds = Math.floor(timeRemaining % 60);
+  const isExpired = timeRemaining === 0;
 
   return (
-    <View style={[styles.container, isWarning && styles.warning, isTimeUp && styles.timeUp]}>
-      <Text style={[styles.label, (isWarning || isTimeUp) && styles.labelWarning]}>
-        {isTimeUp ? 'Time Up!' : 'Time Remaining'}
-      </Text>
-      <Text style={[styles.time, (isWarning || isTimeUp) && styles.timeWarning]}>
-        {formattedTime}
+    <View style={[styles.container, isExpired && styles.expired]}>
+      <Text style={styles.label}>Time Remaining</Text>
+      <Text style={styles.time}>
+        {minutes}:{seconds.toString().padStart(2, '0')}
       </Text>
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 6,
-    backgroundColor: '#dbeafe',
-    borderLeftWidth: 3,
+    backgroundColor: '#f0f9ff',
+    padding: 16,
+    borderRadius: 8,
+    borderLeftWidth: 4,
     borderLeftColor: '#3b82f6',
+    marginVertical: 12,
   },
-  warning: {
-    backgroundColor: '#fef3c7',
-    borderLeftColor: '#f59e0b',
-  },
-  timeUp: {
-    backgroundColor: '#fee2e2',
+  expired: {
+    backgroundColor: '#fef2f2',
     borderLeftColor: '#ef4444',
   },
   label: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#1e40af',
-  },
-  labelWarning: {
-    color: '#92400e',
+    color: '#6b7280',
+    marginBottom: 4,
   },
   time: {
-    fontSize: 18,
+    fontSize: 24,
     fontWeight: 'bold',
-    color: '#1e40af',
-    marginTop: 4,
-  },
-  timeWarning: {
-    color: '#dc2626',
+    color: '#1f2937',
   },
 });

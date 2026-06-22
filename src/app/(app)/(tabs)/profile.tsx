@@ -1,10 +1,23 @@
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useEffect } from 'react';
+import { useCallback } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useAuthStore } from '../../../store/authStore';
+import { useReputationStore } from '../../../store/reputationStore';
+import { BadgeDisplay } from '../../../components/BadgeDisplay';
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { profile, signOut } = useAuthStore();
+  const { user, profile, signOut } = useAuthStore();
+  const { userBadges, fetchUserBadges } = useReputationStore();
+
+  useFocusEffect(
+    useCallback(() => {
+      if (user?.id) {
+        fetchUserBadges(user.id);
+      }
+    }, [user?.id, fetchUserBadges])
+  );
 
   const handleLogout = async () => {
     await signOut();
@@ -12,16 +25,18 @@ export default function ProfileScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.container}>
       <View style={styles.profileCard}>
         <Text style={styles.username}>{profile?.username}</Text>
         <Text style={styles.email}>{profile?.email}</Text>
       </View>
 
+      {userBadges.length > 0 && <BadgeDisplay badges={userBadges} />}
+
       <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
         <Text style={styles.logoutText}>Logout</Text>
       </TouchableOpacity>
-    </View>
+    </ScrollView>
   );
 }
 

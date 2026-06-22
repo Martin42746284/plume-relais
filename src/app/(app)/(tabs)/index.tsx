@@ -1,4 +1,5 @@
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { useEffect } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../../store/authStore';
 import { useNotifications } from '../../../hooks/useNotifications';
@@ -6,10 +7,17 @@ import { AnimatedFade, AnimatedSlide } from '../../../components/AnimatedFade';
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { profile } = useAuthStore();
+  const { user, profile, checkSession } = useAuthStore();
 
   // Initialize notifications
   useNotifications();
+
+  // Load profile after user logs in
+  useEffect(() => {
+    if (user && !profile) {
+      checkSession();
+    }
+  }, [user]);
 
   return (
     <ScrollView style={styles.container}>
@@ -134,7 +142,7 @@ const styles = StyleSheet.create({
   heroSection: {
     paddingHorizontal: 24,
     paddingVertical: 32,
-    backgroundColor: 'linear-gradient(135deg, #3b82f6 0%, #1e40af 100%)',
+    backgroundColor: '#3b82f6',
   },
   heroTitle: {
     fontSize: 32,
@@ -144,13 +152,15 @@ const styles = StyleSheet.create({
   },
   heroSubtitle: {
     fontSize: 16,
-    color: '#dbeafe',
+    color: '#fff',
     marginBottom: 16,
+    fontWeight: '500',
   },
   heroDescription: {
     fontSize: 14,
-    color: '#e0e7ff',
+    color: '#fff',
     lineHeight: 20,
+    opacity: 0.95,
   },
   quickActions: {
     padding: 24,

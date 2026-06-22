@@ -1,28 +1,24 @@
-import { View, ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
 
 interface LoadingStateProps {
-  message?: string;
-  size?: 'small' | 'large';
+  fullScreen?: boolean;
 }
 
-export const LoadingState = ({ message, size = 'large' }: LoadingStateProps) => {
+export function LoadingState({ fullScreen = false }: LoadingStateProps) {
   return (
-    <View style={styles.container}>
-      <ActivityIndicator size={size} color="#3b82f6" />
-      {message && <Text style={styles.message}>{message}</Text>}
+    <View style={[styles.container, fullScreen && styles.fullScreen]}>
+      <ActivityIndicator size="large" color="#3b82f6" />
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    padding: 24,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  message: {
-    marginTop: 12,
-    fontSize: 14,
-    color: '#666',
+  fullScreen: {
+    flex: 1,
   },
 });

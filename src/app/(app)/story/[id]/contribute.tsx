@@ -20,11 +20,18 @@ export default function ContributeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuthStore();
-  const { currentStory } = useStoryStore();
-  const { currentTurn, loading, submitContribution } = useContributionStore();
+  const { currentStory, fetchStoryDetail } = useStoryStore();
+  const { currentTurn, loading, submitContribution, fetchCurrentTurn } = useContributionStore();
 
   const [text, setText] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (id) {
+      fetchStoryDetail(id);
+      fetchCurrentTurn(id);
+    }
+  }, [id]);
 
   // Build story preview
   const storyPreview = currentStory ? (
@@ -41,13 +48,18 @@ export default function ContributeScreen() {
       return;
     }
 
-    if (!currentTurn?.id || !id || !user?.id) {
-      setError('Missing required information');
+    if (!id || !user?.id) {
+      setError('Missing user or story information');
+      return;
+    }
+
+    if (!currentTurn?.id) {
+      setError('No active turn found for this story');
       return;
     }
 
     try {
-      await submitContribution(currentTurn.id, id, user.id, text.trim());
+      await submitContribution(id, currentTurn.id, user.id, text.trim());
       Alert.alert('Success', 'Your contribution has been submitted!');
       router.back();
     } catch (err) {

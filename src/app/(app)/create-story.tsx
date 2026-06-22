@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,7 @@ import {
   StyleSheet,
   ScrollView,
   ActivityIndicator,
-  Picker,
+  Modal,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
@@ -45,13 +45,26 @@ export default function CreateStoryScreen() {
     }
 
     try {
+      const maxContribsNum = parseInt(maxContributions);
+      const turnDurationNum = parseInt(turnDuration);
+
+      if (isNaN(maxContribsNum) || maxContribsNum < 1) {
+        setError('Max contributions must be a number greater than 0');
+        return;
+      }
+
+      if (isNaN(turnDurationNum) || turnDurationNum < 60) {
+        setError('Turn duration must be at least 60 seconds');
+        return;
+      }
+
       await createStory({
         creator_id: user.id,
         title: title.trim(),
         opening_paragraph: openingParagraph.trim(),
         visibility,
-        max_contributions: parseInt(maxContributions) || 10,
-        turn_duration: parseInt(turnDuration) || 3600,
+        max_contributions: maxContribsNum,
+        turn_duration: turnDurationNum,
         display_mode: displayMode,
         status: 'active',
       });
@@ -96,29 +109,85 @@ export default function CreateStoryScreen() {
         <View style={styles.row}>
           <View style={[styles.field, styles.fieldHalf]}>
             <Text style={styles.label}>Visibility</Text>
-            <View style={styles.pickerContainer}>
-              <Picker
-                selectedValue={visibility}
-                onValueChange={(value) => setVisibility(value as 'public' | 'private')}
-                enabled={!loading}
+            <TouchableOpacity
+              style={[styles.selectButton, !loading && styles.selectButtonActive]}
+              disabled={loading}
+            >
+              <Text style={styles.selectText}>
+                {visibility === 'public' ? 'Public' : 'Private'}
+              </Text>
+            </TouchableOpacity>
+            <View style={styles.optionsContainer}>
+              <TouchableOpacity
+                style={styles.option}
+                onPress={() => setVisibility('public')}
+                disabled={loading}
               >
-                <Picker.Item label="Public" value="public" />
-                <Picker.Item label="Private" value="private" />
-              </Picker>
+                <Text
+                  style={[
+                    styles.optionText,
+                    visibility === 'public' && styles.optionTextSelected,
+                  ]}
+                >
+                  Public
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.option}
+                onPress={() => setVisibility('private')}
+                disabled={loading}
+              >
+                <Text
+                  style={[
+                    styles.optionText,
+                    visibility === 'private' && styles.optionTextSelected,
+                  ]}
+                >
+                  Private
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
 
           <View style={[styles.field, styles.fieldHalf]}>
             <Text style={styles.label}>Display Mode</Text>
-            <View style={styles.pickerContainer}>
-              <Picker
-                selectedValue={displayMode}
-                onValueChange={(value) => setDisplayMode(value as 'full' | 'blind')}
-                enabled={!loading}
+            <TouchableOpacity
+              style={[styles.selectButton, !loading && styles.selectButtonActive]}
+              disabled={loading}
+            >
+              <Text style={styles.selectText}>
+                {displayMode === 'full' ? 'Full' : 'Blind'}
+              </Text>
+            </TouchableOpacity>
+            <View style={styles.optionsContainer}>
+              <TouchableOpacity
+                style={styles.option}
+                onPress={() => setDisplayMode('full')}
+                disabled={loading}
               >
-                <Picker.Item label="Full" value="full" />
-                <Picker.Item label="Blind" value="blind" />
-              </Picker>
+                <Text
+                  style={[
+                    styles.optionText,
+                    displayMode === 'full' && styles.optionTextSelected,
+                  ]}
+                >
+                  Full
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.option}
+                onPress={() => setDisplayMode('blind')}
+                disabled={loading}
+              >
+                <Text
+                  style={[
+                    styles.optionText,
+                    displayMode === 'blind' && styles.optionTextSelected,
+                  ]}
+                >
+                  Blind
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -219,12 +288,43 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
     paddingVertical: 12,
   },
-  pickerContainer: {
+  selectButton: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    backgroundColor: '#fff',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    justifyContent: 'center',
+  },
+  selectButtonActive: {
+    borderColor: '#3b82f6',
+  },
+  selectText: {
+    fontSize: 14,
+    color: '#333',
+  },
+  optionsContainer: {
+    marginTop: 8,
     borderWidth: 1,
     borderColor: '#ddd',
     borderRadius: 8,
     backgroundColor: '#fff',
     overflow: 'hidden',
+  },
+  option: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 0.5,
+    borderBottomColor: '#eee',
+  },
+  optionText: {
+    fontSize: 14,
+    color: '#666',
+  },
+  optionTextSelected: {
+    color: '#3b82f6',
+    fontWeight: '600',
   },
   errorText: {
     color: '#ef4444',

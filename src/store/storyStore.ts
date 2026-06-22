@@ -38,7 +38,7 @@ interface StoryStore {
   completedStories: Story[];
   loading: boolean;
   error: string | null;
-  
+
   fetchStories: () => Promise<void>;
   fetchMyStories: (userId: string) => Promise<void>;
   fetchOpenStories: () => Promise<void>;
@@ -47,6 +47,10 @@ interface StoryStore {
   createStory: (story: Omit<Story, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
   joinStory: (storyId: string, userId: string) => Promise<void>;
   getStoryContent: (storyId: string) => Promise<string>;
+  submitContribution: (storyId: string, turnId: string, userId: string, text: string) => Promise<any>;
+  submitVote: (turnId: string, contributionId: string, userId: string) => Promise<void>;
+  fetchContributions: (storyId: string, turnId?: string) => Promise<any[]>;
+  fetchCurrentTurn: (storyId: string) => Promise<any>;
   setCurrentStory: (story: StoryFull | null) => void;
 }
 
@@ -64,15 +68,29 @@ export const useStoryStore = create<StoryStore>((set, get) => ({
     try {
       const { data, error } = await supabase
         .from('stories')
-        .select(`
-          *,
-          creator:creator_id(username, avatar_url)
-        `)
+        .select('*')
         .eq('visibility', 'public')
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      set({ stories: data as Story[] });
+
+      // Fetch creator info separately
+      if (data && data.length > 0) {
+        const creatorIds = [...new Set(data.map(s => s.creator_id))];
+        const { data: creators } = await supabase
+          .from('profiles')
+          .select('id, username, avatar_url')
+          .in('id', creatorIds);
+
+        const creatorMap = new Map(creators?.map(c => [c.id, c]) || []);
+        const enrichedData = data.map(story => ({
+          ...story,
+          creator: creatorMap.get(story.creator_id),
+        }));
+        set({ stories: enrichedData as Story[] });
+      } else {
+        set({ stories: data as Story[] });
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to fetch stories';
       set({ error: message });
@@ -86,15 +104,29 @@ export const useStoryStore = create<StoryStore>((set, get) => ({
     try {
       const { data, error } = await supabase
         .from('stories')
-        .select(`
-          *,
-          creator:creator_id(username, avatar_url)
-        `)
+        .select('*')
         .eq('creator_id', userId)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      set({ myStories: data as Story[] });
+
+      // Fetch creator info separately
+      if (data && data.length > 0) {
+        const creatorIds = [...new Set(data.map(s => s.creator_id))];
+        const { data: creators } = await supabase
+          .from('profiles')
+          .select('id, username, avatar_url')
+          .in('id', creatorIds);
+
+        const creatorMap = new Map(creators?.map(c => [c.id, c]) || []);
+        const enrichedData = data.map(story => ({
+          ...story,
+          creator: creatorMap.get(story.creator_id),
+        }));
+        set({ myStories: enrichedData as Story[] });
+      } else {
+        set({ myStories: data as Story[] });
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to fetch your stories';
       set({ error: message });
@@ -108,16 +140,30 @@ export const useStoryStore = create<StoryStore>((set, get) => ({
     try {
       const { data, error } = await supabase
         .from('stories')
-        .select(`
-          *,
-          creator:creator_id(username, avatar_url)
-        `)
+        .select('*')
         .eq('status', 'active')
         .eq('visibility', 'public')
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      set({ openStories: data as Story[] });
+
+      // Fetch creator info separately
+      if (data && data.length > 0) {
+        const creatorIds = [...new Set(data.map(s => s.creator_id))];
+        const { data: creators } = await supabase
+          .from('profiles')
+          .select('id, username, avatar_url')
+          .in('id', creatorIds);
+
+        const creatorMap = new Map(creators?.map(c => [c.id, c]) || []);
+        const enrichedData = data.map(story => ({
+          ...story,
+          creator: creatorMap.get(story.creator_id),
+        }));
+        set({ openStories: enrichedData as Story[] });
+      } else {
+        set({ openStories: data as Story[] });
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to fetch open stories';
       set({ error: message });
@@ -131,16 +177,30 @@ export const useStoryStore = create<StoryStore>((set, get) => ({
     try {
       const { data, error } = await supabase
         .from('stories')
-        .select(`
-          *,
-          creator:creator_id(username, avatar_url)
-        `)
+        .select('*')
         .eq('status', 'completed')
         .eq('visibility', 'public')
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      set({ completedStories: data as Story[] });
+
+      // Fetch creator info separately
+      if (data && data.length > 0) {
+        const creatorIds = [...new Set(data.map(s => s.creator_id))];
+        const { data: creators } = await supabase
+          .from('profiles')
+          .select('id, username, avatar_url')
+          .in('id', creatorIds);
+
+        const creatorMap = new Map(creators?.map(c => [c.id, c]) || []);
+        const enrichedData = data.map(story => ({
+          ...story,
+          creator: creatorMap.get(story.creator_id),
+        }));
+        set({ completedStories: enrichedData as Story[] });
+      } else {
+        set({ completedStories: data as Story[] });
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to fetch completed stories';
       set({ error: message });
@@ -191,13 +251,43 @@ export const useStoryStore = create<StoryStore>((set, get) => ({
   createStory: async (story: Omit<Story, 'id' | 'created_at' | 'updated_at'>) => {
     set({ loading: true, error: null });
     try {
+      const storyData = {
+        creator_id: story.creator_id,
+        title: story.title,
+        opening_paragraph: story.opening_paragraph,
+        visibility: story.visibility,
+        max_contributions: story.max_contributions || 10,
+        turn_duration: story.turn_duration || 3600,
+        display_mode: story.display_mode || 'full',
+        status: story.status || 'active',
+      };
+
       const { data, error } = await supabase
         .from('stories')
-        .insert([story])
+        .insert([storyData])
         .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        console.error('Story creation error:', error);
+        throw new Error(`Failed to create story: ${error.message}`);
+      }
+
+      // Create the first turn automatically
+      const { error: turnError } = await supabase
+        .from('turns')
+        .insert([{
+          story_id: data.id,
+          turn_number: 1,
+          status: 'open',
+          creator_id: story.creator_id,
+        }]);
+
+      if (turnError) {
+        console.error('Turn creation error:', turnError);
+        throw new Error(`Failed to create turn: ${turnError.message}`);
+      }
+
       set((state) => ({
         myStories: [data as Story, ...state.myStories],
       }));
@@ -222,7 +312,7 @@ export const useStoryStore = create<StoryStore>((set, get) => ({
           },
         ]);
 
-      if (error) throw error;
+      if (error && error.code !== '23505') throw error;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to join story';
       set({ error: message });
@@ -256,6 +346,106 @@ export const useStoryStore = create<StoryStore>((set, get) => ({
         data.map((c: any) => c.text).join('\n\n');
 
       return content;
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  submitContribution: async (storyId: string, turnId: string, userId: string, text: string) => {
+    set({ loading: true, error: null });
+    try {
+      const { data, error } = await supabase
+        .from('contributions')
+        .insert([{
+          story_id: storyId,
+          turn_id: turnId,
+          user_id: userId,
+          text: text.trim(),
+          vote_count: 0,
+          is_canon: false,
+        }])
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to submit contribution';
+      set({ error: message });
+      throw error;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  submitVote: async (turnId: string, contributionId: string, userId: string) => {
+    set({ loading: true, error: null });
+    try {
+      const { error } = await supabase
+        .from('votes')
+        .insert([{
+          turn_id: turnId,
+          contribution_id: contributionId,
+          user_id: userId,
+        }]);
+
+      if (error) throw error;
+
+      // Increment vote count on contribution
+      const { data: contribution } = await supabase
+        .from('contributions')
+        .select('vote_count')
+        .eq('id', contributionId)
+        .single();
+
+      if (contribution) {
+        await supabase
+          .from('contributions')
+          .update({ vote_count: (contribution.vote_count || 0) + 1 })
+          .eq('id', contributionId);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to submit vote';
+      set({ error: message });
+      throw error;
+    } finally {
+      set({ loading: false });
+    }
+  },
+
+  fetchContributions: async (storyId: string, turnId?: string) => {
+    try {
+      let query = supabase
+        .from('contributions')
+        .select('*')
+        .eq('story_id', storyId)
+        .eq('is_canon', false);
+
+      if (turnId) {
+        query = query.eq('turn_id', turnId);
+      }
+
+      const { data, error } = await query.order('vote_count', { ascending: false });
+
+      if (error) throw error;
+      return data || [];
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  fetchCurrentTurn: async (storyId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from('turns')
+        .select('*')
+        .eq('story_id', storyId)
+        .eq('status', 'open')
+        .order('turn_number', { ascending: false })
+        .single();
+
+      if (error && error.code !== 'PGRST116') throw error; // PGRST116 = no rows found
+      return data || null;
     } catch (error) {
       throw error;
     }
