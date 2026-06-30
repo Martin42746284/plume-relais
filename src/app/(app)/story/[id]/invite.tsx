@@ -128,7 +128,7 @@ export default function InviteScreen() {
 
         {pendingInvites.length > 0 && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Pending Invitations</Text>
+            <Text style={styles.sectionTitle}>Invitations en attente</Text>
             <FlatList
               data={pendingInvites}
               keyExtractor={(item) => item.id}

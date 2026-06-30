@@ -149,9 +149,9 @@ export default function StoriesScreen() {
   return (
     <View style={styles.container}>
       <View style={[styles.header, shadows.sm]}>
-        <Text style={styles.headerTitle}>Stories</Text>
+        <Text style={styles.headerTitle}>Histoires</Text>
         <Button
-          label="+ Create"
+          label="+ Créer"
           onPress={handleCreateStory}
           variant="primary"
           size="sm"
@@ -168,7 +168,7 @@ export default function StoriesScreen() {
             onPress={() => setActiveTab(tab)}
           >
             <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
-              {tab === 'my' ? 'My Stories' : tab === 'open' ? 'Open' : 'Completed'}
+              {tab === 'my' ? 'Mes histoires' : tab === 'open' ? 'Ouvertes' : 'Complétées'}
             </Text>
           </TouchableOpacity>
         ))}
@@ -180,7 +180,7 @@ export default function StoriesScreen() {
         <View style={styles.center}>
           <EmptyState
             icon="❌"
-            title="Error Loading Stories"
+            title="Erreur lors du chargement"
             message={error}
           />
         </View>
@@ -190,17 +190,17 @@ export default function StoriesScreen() {
             icon={activeTab === 'my' ? '📝' : activeTab === 'open' ? '📖' : '✅'}
             title={
               activeTab === 'my'
-                ? 'No Stories Yet'
+                ? 'Aucune histoire pour le moment'
                 : activeTab === 'open'
-                ? 'No Open Stories'
-                : 'No Completed Stories'
+                ? 'Aucune histoire ouverte'
+                : 'Aucune histoire complétée'
             }
             message={
               activeTab === 'my'
-                ? 'Create a story and start the relay!'
+                ? 'Créez une histoire et commencez le relais!'
                 : activeTab === 'open'
-                ? 'Check back later for new stories to join'
-                : 'Completed stories will appear here'
+                ? 'Revenez plus tard pour de nouvelles histoires'
+                : 'Les histoires complétées s\'afficheront ici'
             }
           />
         </View>

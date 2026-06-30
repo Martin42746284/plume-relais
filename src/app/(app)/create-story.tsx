@@ -34,9 +34,6 @@ export default function CreateStoryScreen() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { uploading, selectAndUpload } = useImageUpload();
 
-  // Fixed turn duration (10 minutes) - managed manually by creator
-  const TURN_DURATION = 600;
-
   const handlePickCoverImage = async () => {
     if (uploading) return;
     try {
@@ -81,16 +78,24 @@ export default function CreateStoryScreen() {
       setErrors({});
       const maxContribsNum = parseInt(maxContributions);
       const totalDurationNum = parseInt(totalDuration);
+      const newErrors: Record<string, string> = {};
 
       if (isNaN(maxContribsNum) || maxContribsNum < 1) {
-        setErrors({ maxContributions: 'Must be greater than 0' });
-        return;
+        newErrors.maxContributions = 'Must be greater than 0';
       }
 
       if (isNaN(totalDurationNum) || totalDurationNum < 60) {
-        setErrors({ totalDuration: 'Must be at least 60 seconds' });
+        newErrors.totalDuration = 'Must be at least 60 seconds';
+      }
+
+      if (Object.keys(newErrors).length > 0) {
+        setErrors(newErrors);
         return;
       }
+
+      // Auto-calculate turn duration as 1/3 of total duration
+      // This gives a reasonable default for each turn
+      const turnDurationNum = Math.max(300, Math.floor(totalDurationNum / 3));
 
       await createStory({
         creator_id: user.id,
@@ -98,7 +103,7 @@ export default function CreateStoryScreen() {
         opening_paragraph: openingParagraph.trim(),
         visibility,
         max_contributions: maxContribsNum,
-        turn_duration: TURN_DURATION,
+        turn_duration: turnDurationNum,
         total_duration: totalDurationNum,
         display_mode: displayMode,
         status: 'active',
@@ -274,7 +279,7 @@ export default function CreateStoryScreen() {
           keyboardType="number-pad"
         />
         <Text style={styles.helperText}>
-          The story will automatically complete when this timer expires
+          The story will automatically complete when this timer expires. Each turn will default to 1/3 of this duration (min 5 min)
         </Text>
 
         <View style={styles.buttonsContainer}>

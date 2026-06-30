@@ -6,15 +6,15 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  FlatList,
   ActivityIndicator,
-  Share,
+  Image,
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useStoryStore } from '../../../../store/storyStore';
 import { useAuthStore } from '../../../../store/authStore';
 import { supabase } from '../../../../utils/supabase';
 import { storyExportService } from '../../../../utils/storyExport';
+import { colors, spacing, typography, shadows } from '../../../../styles/theme';
 
 interface Comment {
   id: string;
@@ -33,6 +33,7 @@ export default function ReadStoryScreen() {
   const [reactions, setReactions] = useState<{ [key: string]: number }>({});
   const [userReaction, setUserReaction] = useState<string | null>(null);
   const [loadingComments, setLoadingComments] = useState(false);
+  const [showComments, setShowComments] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -103,35 +104,59 @@ export default function ReadStoryScreen() {
     }
   };
 
-  const handleReaction = async (reactionType: string) => {
+  const handleLike = async () => {
     if (!user?.id || !id) return;
 
     try {
-      // Remove old reaction if exists
-      if (userReaction) {
+      if (userReaction === '❤️') {
+        // Unlike
         await supabase
           .from('reactions')
           .delete()
           .eq('story_id', id)
           .eq('user_id', user.id)
-          .eq('reaction_type', userReaction);
-      }
+          .eq('reaction_type', '❤️');
 
-      // Add new reaction if different
-      if (userReaction !== reactionType) {
-        await supabase.from('reactions').insert([
-          {
-            story_id: id,
-            user_id: user.id,
-            reaction_type: reactionType,
-          },
-        ]);
-      }
+        setUserReaction(null);
 
-      setUserReaction(userReaction === reactionType ? null : reactionType);
-      fetchReactions();
+        // Update local state immediately
+        setReactions(prev => ({
+          ...prev,
+          '❤️': Math.max(0, (prev['❤️'] || 0) - 1)
+        }));
+      } else {
+        // Like - remove old reaction if exists
+        if (userReaction) {
+          await supabase
+            .from('reactions')
+            .delete()
+            .eq('story_id', id)
+            .eq('user_id', user.id)
+            .eq('reaction_type', userReaction);
+        }
+
+        // Add like
+        await supabase.from('reactions').upsert(
+          [
+            {
+              story_id: id,
+              user_id: user.id,
+              reaction_type: '❤️',
+            },
+          ],
+          { onConflict: 'story_id,user_id,reaction_type' }
+        );
+
+        setUserReaction('❤️');
+
+        // Update local state immediately
+        setReactions(prev => ({
+          ...prev,
+          '❤️': (prev['❤️'] || 0) + 1
+        }));
+      }
     } catch (error) {
-      console.error('Error updating reaction:', error);
+      console.error('Error updating like:', error);
     }
   };
 
@@ -163,46 +188,33 @@ export default function ReadStoryScreen() {
     }
   };
 
-  const handleShare = async () => {
-    if (!currentStory) return;
-
-    try {
-      // Share the full story text
-      await storyExportService.shareStoryWithLink(
-        currentStory,
-        `plumerelais://story/${currentStory.id}`
-      );
-    } catch (error) {
-      console.error('Error sharing:', error);
-    }
-  };
-
   const handleShareAsText = async () => {
     if (!currentStory) return;
 
     try {
-      await storyExportService.shareStoryAsText(currentStory);
-    } catch (error) {
-      console.error('Error sharing text:', error);
-    }
-  };
-
-  const handleExportAsFile = async () => {
-    if (!currentStory) return;
-
-    try {
+      // Sur le web, copier dans le clipboard au lieu d'utiliser Share
       if (typeof window !== 'undefined') {
-        storyExportService.downloadStoryAsText(currentStory);
+        try {
+          await storyExportService.copyToClipboard(currentStory);
+          alert('Story copied to clipboard! 📋');
+        } catch (clipboardError) {
+          // Si clipboard échoue, afficher le texte dans un alert
+          const text = storyExportService.generateStoryText(currentStory);
+          alert(`Story text:\n\n${text}`);
+        }
+      } else {
+        // Sur mobile, utiliser Share
+        await storyExportService.shareStoryAsText(currentStory);
       }
     } catch (error) {
-      console.error('Error exporting:', error);
+      console.error('Error sharing text:', error);
     }
   };
 
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#3b82f6" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -215,42 +227,25 @@ export default function ReadStoryScreen() {
     );
   }
 
+  const totalReactions = Object.values(reactions).reduce((a, b) => a + b, 0);
+
   return (
     <ScrollView style={styles.container}>
+      {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>{currentStory.title}</Text>
         <Text style={styles.author}>by {currentStory.creator?.username}</Text>
-        <View style={styles.buttonGroup}>
-          <TouchableOpacity style={styles.shareButton} onPress={handleShare}>
-            <Text style={styles.shareButtonText}>Share 🔗</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.shareButton} onPress={handleShareAsText}>
-            <Text style={styles.shareButtonText}>Share Text 📋</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.shareButton} onPress={handleExportAsFile}>
-            <Text style={styles.shareButtonText}>Download 💾</Text>
-          </TouchableOpacity>
-        </View>
       </View>
 
-      <View style={styles.reactions}>
-        {['❤️', '👏', '😂', '🤔', '😍'].map((emoji) => (
-          <TouchableOpacity
-            key={emoji}
-            style={[
-              styles.reactionButton,
-              userReaction === emoji && styles.reactionButtonSelected,
-            ]}
-            onPress={() => handleReaction(emoji)}
-          >
-            <Text style={styles.emoji}>{emoji}</Text>
-            <Text style={styles.reactionCount}>
-              {reactions[emoji] || 0}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+      {/* Cover Image */}
+      {currentStory.cover_image_url && (
+        <Image
+          source={{ uri: currentStory.cover_image_url }}
+          style={styles.coverImage}
+        />
+      )}
 
+      {/* Story Content */}
       <View style={styles.content}>
         <Text style={styles.storyText}>{currentStory.opening_paragraph}</Text>
         {currentStory.contributions?.map((contribution: any) => (
@@ -260,46 +255,95 @@ export default function ReadStoryScreen() {
         ))}
       </View>
 
-      <View style={styles.commentsSection}>
-        <Text style={styles.commentsTitle}>Comments</Text>
+      {/* Action Bar - Facebook/Instagram style */}
+      <View style={styles.actionBar}>
+        <TouchableOpacity
+          style={[styles.actionButton, userReaction === '❤️' && styles.actionButtonActive]}
+          onPress={handleLike}
+        >
+          <Text style={styles.actionIcon}>❤️</Text>
+          <Text style={[styles.actionLabel, userReaction === '❤️' && styles.actionLabelActive]}>
+            {(reactions['❤️'] || 0) > 0 ? reactions['❤️'] : 'J\'aime'}
+          </Text>
+        </TouchableOpacity>
 
-        <View style={styles.commentInput}>
-          <TextInput
-            style={styles.input}
-            placeholder="Add a comment..."
-            value={newComment}
-            onChangeText={setNewComment}
-            placeholderTextColor="#999"
-            multiline
-            numberOfLines={2}
-          />
-          <TouchableOpacity
-            style={[styles.commentButton, !newComment.trim() && styles.commentButtonDisabled]}
-            onPress={handleAddComment}
-            disabled={!newComment.trim()}
-          >
-            <Text style={styles.commentButtonText}>Post</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={styles.actionButton}
+          onPress={() => setShowComments(true)}
+        >
+          <Text style={styles.actionIcon}>💬</Text>
+          <Text style={styles.actionLabel}>
+            {comments.length > 0 ? comments.length : 'Commenter'}
+          </Text>
+        </TouchableOpacity>
 
-        {loadingComments ? (
-          <ActivityIndicator size="small" color="#3b82f6" style={{ marginTop: 16 }} />
-        ) : comments.length === 0 ? (
-          <Text style={styles.noComments}>No comments yet. Be the first!</Text>
-        ) : (
-          <View style={styles.commentsList}>
-            {comments.map((comment) => (
-              <View key={comment.id} style={styles.comment}>
-                <Text style={styles.commentAuthor}>{comment.creator?.username}</Text>
-                <Text style={styles.commentText}>{comment.text}</Text>
-                <Text style={styles.commentDate}>
-                  {new Date(comment.created_at).toLocaleDateString()}
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
+        <TouchableOpacity
+          style={styles.actionButton}
+          onPress={handleShareAsText}
+        >
+          <Text style={styles.actionIcon}>↗️</Text>
+          <Text style={styles.actionLabel}>Partager</Text>
+        </TouchableOpacity>
       </View>
+
+      {/* Reactions Summary - affiche le like count */}
+      {reactions['❤️'] && (
+        <View style={styles.reactionsBar}>
+          <View style={styles.reactionItem}>
+            <Text style={styles.reactionEmoji}>❤️</Text>
+            <Text style={styles.reactionCount}>{reactions['❤️']}</Text>
+          </View>
+        </View>
+      )}
+
+      {/* Comments Section */}
+      {showComments && (
+        <View style={styles.commentsSection}>
+          <View style={styles.commentHeader}>
+            <Text style={styles.commentsTitle}>Comments</Text>
+            <TouchableOpacity onPress={() => setShowComments(false)}>
+              <Text style={styles.closeButton}>✕</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.commentInput}>
+            <TextInput
+              style={styles.input}
+              placeholder="Write a comment..."
+              value={newComment}
+              onChangeText={setNewComment}
+              placeholderTextColor={colors.neutral[400]}
+              multiline
+              numberOfLines={2}
+            />
+            <TouchableOpacity
+              style={[styles.commentButton, !newComment.trim() && styles.commentButtonDisabled]}
+              onPress={handleAddComment}
+              disabled={!newComment.trim()}
+            >
+              <Text style={styles.commentButtonText}>Post</Text>
+            </TouchableOpacity>
+          </View>
+
+          {loadingComments ? (
+            <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: spacing.md }} />
+          ) : comments.length === 0 ? (
+            <Text style={styles.noComments}>No comments yet. Be the first!</Text>
+          ) : (
+            <View style={styles.commentsList}>
+              {comments.map((comment) => (
+                <View key={comment.id} style={styles.comment}>
+                  <Text style={styles.commentAuthor}>{comment.creator?.username}</Text>
+                  <Text style={styles.commentText}>{comment.text}</Text>
+                  <Text style={styles.commentDate}>
+                    {new Date(comment.created_at).toLocaleDateString()}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -307,7 +351,7 @@ export default function ReadStoryScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: colors.neutral[50],
   },
   center: {
     flex: 1,
@@ -315,149 +359,208 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   header: {
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xl,
+    backgroundColor: colors.neutral.white,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 4,
+    fontSize: 28,
+    fontWeight: '800',
+    color: colors.neutral[900],
+    marginBottom: spacing.sm,
+    lineHeight: 32,
   },
   author: {
-    fontSize: 14,
-    color: '#666',
-    marginBottom: 12,
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral[500],
+    fontWeight: typography.fontWeight.medium,
   },
-  buttonGroup: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 12,
-    flexWrap: 'wrap',
-  },
-  shareButton: {
-    backgroundColor: '#3b82f6',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 6,
-    flex: 1,
-    minWidth: 80,
-  },
-  shareButtonText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  reactions: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-  },
-  reactionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: '#f3f4f6',
-  },
-  reactionButtonSelected: {
-    backgroundColor: '#dbeafe',
-    borderWidth: 1,
-    borderColor: '#3b82f6',
-  },
-  emoji: {
-    fontSize: 18,
-  },
-  reactionCount: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#666',
+  coverImage: {
+    width: '100%',
+    height: 300,
+    backgroundColor: colors.neutral[100],
   },
   content: {
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.xl,
+    backgroundColor: colors.neutral.white,
+  },
+  actionBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.neutral.white,
+    borderTopWidth: 1,
+    borderTopColor: colors.neutral[200],
+    gap: spacing.sm,
+  },
+  actionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    borderRadius: 12,
+    backgroundColor: colors.neutral[50],
+  },
+  actionButtonActive: {
+    backgroundColor: colors.primaryLight,
+  },
+  actionIcon: {
+    fontSize: 22,
+  },
+  actionLabel: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[600],
+  },
+  actionLabelActive: {
+    color: colors.primary,
+    fontWeight: typography.fontWeight.bold,
+  },
+  reactionPickerButton: {
+    flex: 1,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xs,
+    borderRadius: 10,
+    alignItems: 'center',
+    backgroundColor: colors.neutral[50],
+  },
+  reactionPickerButtonActive: {
+    backgroundColor: colors.primaryLight,
+    transform: [{ scale: 1.1 }],
+  },
+  reactionPickerEmoji: {
+    fontSize: 24,
   },
   storyText: {
-    fontSize: 15,
-    lineHeight: 24,
-    color: '#333',
+    fontSize: 16,
+    lineHeight: 28,
+    color: colors.neutral[800],
+    marginBottom: 0,
+    textAlign: 'justify',
+    fontFamily: 'Georgia, serif',
+  },
+  reactionsBar: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.neutral[50],
+    flexWrap: 'wrap',
+  },
+  reactionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.neutral.white,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: colors.primary,
+  },
+  reactionEmoji: {
+    fontSize: 20,
+  },
+  reactionCount: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.primary,
   },
   commentsSection: {
-    padding: 16,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    backgroundColor: colors.neutral.white,
+    borderTopWidth: 1,
+    borderTopColor: colors.neutral[200],
+  },
+  commentHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.lg,
   },
   commentsTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 16,
+    fontSize: typography.fontSize.lg,
+    fontWeight: '700',
+    color: colors.neutral[900],
+  },
+  closeButton: {
+    fontSize: 24,
+    color: colors.neutral[400],
+    padding: spacing.sm,
   },
   commentInput: {
-    marginBottom: 16,
-    gap: 8,
+    marginBottom: spacing.lg,
+    gap: spacing.md,
   },
   input: {
     borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
+    borderColor: colors.neutral[300],
+    borderRadius: 12,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    fontSize: typography.fontSize.sm,
     minHeight: 60,
     textAlignVertical: 'top',
+    color: colors.neutral[900],
+    backgroundColor: colors.neutral[50],
   },
   commentButton: {
-    backgroundColor: '#3b82f6',
-    paddingVertical: 10,
-    borderRadius: 6,
+    backgroundColor: colors.primary,
+    paddingVertical: spacing.md,
+    borderRadius: 12,
     alignItems: 'center',
   },
   commentButtonDisabled: {
     opacity: 0.5,
   },
   commentButtonText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
+    color: colors.neutral.white,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
   },
   commentsList: {
-    gap: 12,
+    gap: spacing.lg,
   },
   comment: {
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    backgroundColor: '#f9fafb',
-    borderRadius: 8,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.neutral[50],
+    borderRadius: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: colors.primary,
   },
   commentAuthor: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 4,
+    fontSize: typography.fontSize.sm,
+    fontWeight: '700',
+    color: colors.neutral[900],
+    marginBottom: spacing.xs,
   },
   commentText: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#333',
-    marginBottom: 6,
+    fontSize: typography.fontSize.sm,
+    lineHeight: 22,
+    color: colors.neutral[800],
+    marginBottom: spacing.sm,
   },
   commentDate: {
-    fontSize: 12,
-    color: '#999',
+    fontSize: typography.fontSize.xs,
+    color: colors.neutral[500],
   },
   noComments: {
-    fontSize: 14,
-    color: '#999',
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral[500],
     textAlign: 'center',
-    marginTop: 16,
+    paddingVertical: spacing.xl,
   },
   emptyText: {
-    fontSize: 14,
-    color: '#999',
+    fontSize: typography.fontSize.base,
+    color: colors.neutral[500],
   },
 });

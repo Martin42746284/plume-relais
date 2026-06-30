@@ -15,6 +15,8 @@ import { useRealtimeSubscription } from '../../../../hooks/useRealtimeSubscripti
 import { colors, spacing, borderRadius, typography, shadows } from '../../../../styles/theme';
 import { Button } from '../../../../components/Button';
 import { useToastStore } from '../../../../store/toastStore';
+import { supabase } from '../../../../utils/supabase';
+import { ContributionCardWithBadges } from '../../../../components/ContributionCardWithBadges';
 
 export default function ManageTurnScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -121,6 +123,7 @@ export default function ManageTurnScreen() {
 
       {currentStory && (
         <View style={styles.timerSection}>
+          <Text style={styles.timerLabel}>Turn Time Remaining</Text>
           <TurnTimer
             createdAt={currentTurn.created_at}
             duration={currentStory.turn_duration}
@@ -155,31 +158,15 @@ export default function ManageTurnScreen() {
         ) : (
           <View style={styles.contributionsList}>
             {turnContributions.map((contribution, index) => {
-              const isWinner = maxVotes > 0 && contribution.vote_count === maxVotes && 
+              const isWinner = maxVotes > 0 && contribution.vote_count === maxVotes &&
                                turnContributions.filter(c => c.vote_count === maxVotes).length === 1;
-              
+
               return (
-                <View
+                <ContributionCardWithBadges
                   key={contribution.id}
-                  style={[
-                    styles.contributionCard,
-                    isWinner && styles.contributionCardWinner,
-                    shadows.sm,
-                  ]}
-                >
-                  <View style={styles.contributionHeader}>
-                    <View style={styles.contributionInfo}>
-                      <Text style={styles.author}>{contribution.creator?.username}</Text>
-                      <View style={styles.voteBadge}>
-                        <Text style={styles.votes}>{contribution.vote_count} votes</Text>
-                      </View>
-                    </View>
-                    {isWinner && (
-                      <Text style={styles.winnerMark}>*</Text>
-                    )}
-                  </View>
-                  <Text style={styles.text}>{contribution.text}</Text>
-                </View>
+                  contribution={contribution}
+                  isWinner={isWinner}
+                />
               );
             })}
           </View>
@@ -199,7 +186,7 @@ export default function ManageTurnScreen() {
 
         {currentStory?.visibility === 'private' && (
           <Button
-            label="Manage Invitations"
+            label="Gérer les invitations"
             onPress={() => router.push(`/(app)/story/${id}/invite`)}
             variant="outline"
             disabled={loading}
@@ -263,6 +250,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.neutral[50],
     borderBottomWidth: 1,
     borderBottomColor: colors.neutral[200],
+  },
+  timerLabel: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[600],
+    marginBottom: spacing.sm,
   },
   section: {
     padding: spacing.lg,

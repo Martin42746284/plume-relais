@@ -56,7 +56,7 @@ export default function InvitationsScreen() {
 
   if (loading) {
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, styles.centerLoading]}>
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
@@ -65,7 +65,7 @@ export default function InvitationsScreen() {
   return (
     <View style={styles.container}>
       <View style={[styles.header, shadows.sm]}>
-        <Text style={styles.title}>Story Invitations</Text>
+        <Text style={styles.title}>Invitations aux histoires</Text>
         <TouchableOpacity onPress={() => router.back()}>
           <Text style={styles.closeButton}>✕</Text>
         </TouchableOpacity>
@@ -74,8 +74,8 @@ export default function InvitationsScreen() {
       {invitations.length === 0 ? (
         <EmptyState
           icon="📬"
-          title="No Invitations"
-          message="You haven't received any story invitations yet"
+          title="Aucune invitation"
+          message="Vous n'avez pas reçu d'invitations aux histoires pour le moment"
         />
       ) : (
         <FlatList
@@ -127,6 +127,10 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.neutral[50],
+  },
+  centerLoading: {
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   header: {
     flexDirection: 'row',

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { supabase } from '../utils/supabase';
+import { badgeService } from '../utils/badgeService';
 
 export interface Turn {
   id: string;
@@ -246,6 +247,25 @@ export const useContributionStore = create<ContributionStore>((set, get) => ({
       if (!turn) throw new Error('Turn not found');
 
       console.log('Turn details:', turn);
+
+      // Get winning contribution to find the winner's user_id
+      const { data: winningContrib } = await supabase
+        .from('contributions')
+        .select('user_id')
+        .eq('id', winningContributionId)
+        .single();
+
+      if (winningContrib) {
+        const winnerId = winningContrib.user_id;
+
+        // Award badge to the winner
+        try {
+          await badgeService.awardBadgeIfEarned(winnerId, 'wordsmith');
+          await badgeService.updateContributionStats(winnerId);
+        } catch (badgeError) {
+          console.error('Error awarding badge:', badgeError);
+        }
+      }
 
       // Close the current turn and mark winning contribution as canon
       const { data, error: rpcError } = await supabase

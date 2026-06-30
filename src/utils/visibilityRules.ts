@@ -13,9 +13,19 @@ export function formatBlindStoryPreview(
   fullContent: string,
   numberOfParagraphsToShow: number = 1
 ): string {
-  const paragraphs = fullContent.split('\n\n');
+  const paragraphs = fullContent.split('\n\n').filter(p => p.trim());
+  if (paragraphs.length === 0) return '';
+
   const preview = paragraphs.slice(-numberOfParagraphsToShow).join('\n\n');
-  return `[... story continues ...]\n\n${preview}`;
+  const hiddenCount = Math.max(0, paragraphs.length - numberOfParagraphsToShow);
+
+  let result = '';
+  if (hiddenCount > 0) {
+    result = `[... ${hiddenCount} paragraph${hiddenCount > 1 ? 's' : ''} hidden ...]\n\n`;
+  }
+  result += preview;
+
+  return result;
 }
 
 export const canViewContributions = () => true;
@@ -25,14 +35,15 @@ export function getStoryReadableContent(
   openingParagraph: string,
   contributions: Array<{ text: string; creator?: { username: string } }>,
   displayMode: 'full' | 'blind',
-  userHasContributed: boolean
+  userHasContributed: boolean,
+  blindModeShowParagraphs: number = 1
 ): string {
+  const allParagraphs = [openingParagraph, ...contributions.map(c => c.text)];
+
   if (displayMode === 'blind' && !userHasContributed) {
-    // Show only last paragraph in blind mode
-    const allText = [openingParagraph, ...contributions.map(c => c.text)].join('\n\n');
-    return formatBlindStoryPreview(allText, 1);
+    const allText = allParagraphs.join('\n\n');
+    return formatBlindStoryPreview(allText, blindModeShowParagraphs);
   }
 
-  // Show full content
-  return [openingParagraph, ...contributions.map(c => c.text)].join('\n\n');
+  return allParagraphs.join('\n\n');
 }

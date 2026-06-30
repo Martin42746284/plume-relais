@@ -17,8 +17,10 @@ const styles = StyleSheet.create({
     padding: 24,
     justifyContent: 'center',
     alignItems: 'center',
+    minHeight: 400,
   },
   fullScreen: {
     flex: 1,
+    minHeight: 'auto' as any,
   },
 });

@@ -19,7 +19,8 @@ CREATE TABLE stories (
   opening_paragraph TEXT NOT NULL,
   visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
   max_contributions INT DEFAULT 10,
-  turn_duration INT DEFAULT 3600, -- in seconds
+  turn_duration INT DEFAULT 3600, -- in seconds, calculated as total_duration / 3
+  total_duration INT DEFAULT 86400, -- in seconds, story total duration
   display_mode TEXT NOT NULL DEFAULT 'full' CHECK (display_mode IN ('full', 'blind')),
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed')),
   cover_image_url TEXT,

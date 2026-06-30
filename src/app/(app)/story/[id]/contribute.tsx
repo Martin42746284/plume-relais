@@ -5,13 +5,13 @@ import { useAuthStore } from '../../../../store/authStore';
 import { useContributionStore } from '../../../../store/contributionStore';
 import { useStoryStore } from '../../../../store/storyStore';
 import { TurnTimer } from '../../../../components/TurnTimer';
-import { ContributionTimer } from '../../../../components/ContributionTimer';
-import { formatBlindStoryPreview } from '../../../../utils/visibilityRules';
+import { formatBlindStoryPreview, getStoryReadableContent } from '../../../../utils/visibilityRules';
 import { useRealtimeSubscription } from '../../../../hooks/useRealtimeSubscription';
 import { colors, spacing, borderRadius, typography, shadows } from '../../../../styles/theme';
 import { Button } from '../../../../components/Button';
 import { FormInput } from '../../../../components/FormInput';
 import { useToastStore } from '../../../../store/toastStore';
+import { supabase } from '../../../../utils/supabase';
 
 export default function ContributeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -23,13 +23,52 @@ export default function ContributeScreen() {
 
   const [text, setText] = useState('');
   const [textError, setTextError] = useState('');
+  const [storyPreview, setStoryPreview] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   useEffect(() => {
     if (id) {
       fetchStoryDetail(id);
       fetchCurrentTurn(id);
+      loadStoryPreview();
     }
   }, [id]);
+
+  const loadStoryPreview = async () => {
+    if (!id) return;
+    setPreviewLoading(true);
+    try {
+      const { data: canonContributions, error } = await supabase
+        .from('contributions')
+        .select('text')
+        .eq('story_id', id)
+        .eq('is_canon', true)
+        .order('created_at', { ascending: true });
+
+      if (error) throw error;
+
+      if (currentStory) {
+        const allParagraphs = [
+          currentStory.opening_paragraph,
+          ...(canonContributions?.map(c => c.text) || [])
+        ];
+
+        if (currentStory.display_mode === 'blind') {
+          const fullText = allParagraphs.join('\n\n');
+          setStoryPreview(formatBlindStoryPreview(fullText, 1));
+        } else {
+          setStoryPreview(allParagraphs.join('\n\n'));
+        }
+      }
+    } catch (error) {
+      console.error('Error loading story preview:', error);
+      if (currentStory) {
+        setStoryPreview(currentStory.opening_paragraph);
+      }
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
 
   // Real-time subscription: story changes
   useRealtimeSubscription(
@@ -49,12 +88,15 @@ export default function ContributeScreen() {
     }
   );
 
-  // Build story preview
-  const storyPreview = currentStory ? (
-    currentStory.display_mode === 'blind'
-      ? formatBlindStoryPreview(currentStory.opening_paragraph)
-      : currentStory.opening_paragraph
-  ) : '';
+  // Real-time subscription: contributions changes
+  useRealtimeSubscription(
+    'contributions',
+    `story_id=eq.${id}`,
+    {
+      onInsert: () => loadStoryPreview(),
+      onUpdate: () => loadStoryPreview(),
+    }
+  );
 
   const handleCancel = () => {
     if (text.trim()) {
@@ -99,33 +141,22 @@ export default function ContributeScreen() {
         <Text style={styles.storyTitle}>{currentStory?.title}</Text>
       </View>
 
-      {currentTurn && (
-        <View style={styles.timerSection}>
-          <TurnTimer
-            createdAt={currentStory?.created_at}
-            duration={currentStory?.total_duration}
-            enabled={currentStory?.status === 'active'}
-          />
-        </View>
-      )}
 
       <View style={styles.previewSection}>
         <Text style={styles.previewLabel}>
-          {currentStory?.display_mode === 'blind' ? '📖 Last Paragraphs (Blind Mode):' : '📖 Story So Far:'}
+          {currentStory?.display_mode === 'blind' ? '📖 Last Paragraph (Blind Mode):' : '📖 Story So Far:'}
         </Text>
         <View style={styles.previewBox}>
-          <Text style={styles.previewText} numberOfLines={6}>
-            {storyPreview}
-          </Text>
+          {previewLoading ? (
+            <Text style={styles.previewText}>Loading preview...</Text>
+          ) : (
+            <Text style={styles.previewText} numberOfLines={8}>
+              {storyPreview || (currentStory?.opening_paragraph || '')}
+            </Text>
+          )}
         </View>
       </View>
 
-      {currentTurn && (
-        <ContributionTimer
-          duration={currentStory?.turn_duration || 600}
-          enabled={currentStory?.status === 'active'}
-        />
-      )}
 
       <View style={styles.formSection}>
         <FormInput

@@ -9,6 +9,10 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  TextInput,
+  Share,
+  Platform,
+  Modal,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useStoryStore } from '../../../../store/storyStore';
@@ -38,6 +42,12 @@ export default function StoryDetailScreen() {
   const [isParticipant, setIsParticipant] = useState(false);
   const [joiningError, setJoiningError] = useState('');
   const [paragraphs, setParagraphs] = useState<string[]>([]);
+  const [reactions, setReactions] = useState<{ [key: string]: number }>({});
+  const [userReaction, setUserReaction] = useState<string | null>(null);
+  const [showComments, setShowComments] = useState(false);
+  const [comments, setComments] = useState<any[]>([]);
+  const [commentText, setCommentText] = useState('');
+  const [showShareModal, setShowShareModal] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -107,6 +117,92 @@ export default function StoryDetailScreen() {
     }
   }, [currentStory, user?.id, currentTurn?.id]);
 
+  // Load reactions
+  useEffect(() => {
+    if (id && currentStory?.status === 'completed') {
+      const fetchReactions = async () => {
+        try {
+          const { data } = await supabase
+            .from('reactions')
+            .select('reaction_type')
+            .eq('story_id', id);
+
+          if (data) {
+            const counts: { [key: string]: number } = {};
+            data.forEach((r: any) => {
+              counts[r.reaction_type] = (counts[r.reaction_type] || 0) + 1;
+            });
+            setReactions(counts);
+
+            // Check user reaction
+            if (user?.id) {
+              const { data: userReact } = await supabase
+                .from('reactions')
+                .select('reaction_type')
+                .eq('story_id', id)
+                .eq('user_id', user.id)
+                .single();
+
+              if (userReact) {
+                setUserReaction(userReact.reaction_type);
+              }
+            }
+          }
+        } catch (error) {
+          console.error('Error fetching reactions:', error);
+        }
+      };
+
+      fetchReactions();
+    }
+  }, [id, currentStory?.status, user?.id]);
+
+  // Update meta tags for social sharing
+  useEffect(() => {
+    if (currentStory && typeof document !== 'undefined') {
+      const title = currentStory.title;
+      const description = paragraphs[0]?.substring(0, 160) || 'A collaborative storytelling platform';
+      const imageUrl = currentStory.cover_image_url || '';
+      const url = typeof window !== 'undefined' ? window.location.href : '';
+
+      // Update page title
+      document.title = `${title} | Plume Relais`;
+
+      // Update or create meta tags
+      const updateMetaTag = (name: string, content: string, property: boolean = false) => {
+        let tag = document.querySelector(
+          property ? `meta[property="${name}"]` : `meta[name="${name}"]`
+        ) as HTMLMetaElement;
+
+        if (!tag) {
+          tag = document.createElement('meta');
+          property ? tag.setAttribute('property', name) : tag.setAttribute('name', name);
+          document.head.appendChild(tag);
+        }
+        tag.setAttribute('content', content);
+      };
+
+      updateMetaTag('description', description);
+      updateMetaTag('og:title', title, true);
+      updateMetaTag('og:description', description, true);
+      updateMetaTag('og:type', 'article', true);
+      updateMetaTag('og:url', url, true);
+
+      if (imageUrl) {
+        updateMetaTag('og:image', imageUrl, true);
+        updateMetaTag('og:image:width', '1200', true);
+        updateMetaTag('og:image:height', '630', true);
+      }
+
+      updateMetaTag('twitter:card', 'summary_large_image');
+      updateMetaTag('twitter:title', title);
+      updateMetaTag('twitter:description', description);
+      if (imageUrl) {
+        updateMetaTag('twitter:image', imageUrl);
+      }
+    }
+  }, [currentStory, paragraphs]);
+
   const { addToast } = useToastStore();
 
   const handleJoin = async () => {
@@ -130,6 +226,148 @@ export default function StoryDetailScreen() {
   const handleContribute = () => {
     if (!id) return;
     router.push(`/(app)/story/${id}/contribute`);
+  };
+
+  const handleLike = async (storyId: string) => {
+    if (!user?.id) return;
+
+    try {
+      if (userReaction === '❤️') {
+        // Unlike
+        await supabase
+          .from('reactions')
+          .delete()
+          .eq('story_id', storyId)
+          .eq('user_id', user.id)
+          .eq('reaction_type', '❤️');
+
+        setUserReaction(null);
+        setReactions(prev => ({
+          ...prev,
+          '❤️': Math.max(0, (prev['❤️'] || 0) - 1)
+        }));
+      } else {
+        // Like
+        await supabase.from('reactions').upsert(
+          [
+            {
+              story_id: storyId,
+              user_id: user.id,
+              reaction_type: '❤️',
+            },
+          ],
+          { onConflict: 'story_id,user_id,reaction_type' }
+        );
+
+        setUserReaction('❤️');
+        setReactions(prev => ({
+          ...prev,
+          '❤️': (prev['❤️'] || 0) + 1
+        }));
+      }
+    } catch (error) {
+      console.error('Error updating like:', error);
+    }
+  };
+
+  const fetchComments = async () => {
+    if (!id) return;
+    try {
+      const { data } = await supabase
+        .from('comments')
+        .select('*, profiles(username, avatar_url)')
+        .eq('story_id', id)
+        .order('created_at', { ascending: false });
+
+      if (data) {
+        setComments(data);
+      }
+    } catch (error) {
+      console.error('Error fetching comments:', error);
+    }
+  };
+
+  const handleSubmitComment = async () => {
+    if (!id || !user?.id || !commentText.trim()) return;
+
+    try {
+      await supabase.from('comments').insert([
+        {
+          story_id: id,
+          user_id: user.id,
+          text: commentText,
+        },
+      ]);
+
+      setCommentText('');
+      fetchComments();
+      addToast('Commentaire ajouté!', 'success');
+    } catch (error) {
+      console.error('Error submitting comment:', error);
+      addToast('Erreur lors de l\'ajout du commentaire', 'error');
+    }
+  };
+
+  useEffect(() => {
+    if (showComments) {
+      fetchComments();
+    }
+  }, [showComments]);
+
+  const handleShare = async () => {
+    if (Platform.OS === 'web') {
+      setShowShareModal(true);
+    } else {
+      // Mobile: use native Share API
+      try {
+        const shareMessage = `Check out "${currentStory?.title}" on Plume Relais!`;
+        await Share.share({
+          message: shareMessage,
+          title: currentStory?.title || 'Plume Relais',
+        });
+      } catch (error) {
+        console.error('Error sharing:', error);
+        addToast('Erreur lors du partage', 'error');
+      }
+    }
+  };
+
+  const shareToNetwork = (network: string) => {
+    const title = currentStory?.title || 'Plume Relais';
+    const firstParagraph = paragraphs[0]?.substring(0, 150) || '';
+    const shareMessage = `${title}\n\n${firstParagraph}...`;
+    const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
+    const encodedMessage = encodeURIComponent(shareMessage);
+    const encodedUrl = encodeURIComponent(shareUrl);
+
+    let url = '';
+    switch (network) {
+      case 'facebook':
+        url = `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}&quote=${encodedMessage}`;
+        break;
+      case 'twitter':
+        url = `https://twitter.com/intent/tweet?text=${encodedMessage}&url=${encodedUrl}&hashtags=PlumeRelais`;
+        break;
+      case 'whatsapp':
+        url = `https://wa.me/?text=${encodedMessage}%20${encodedUrl}`;
+        break;
+      case 'linkedin':
+        url = `https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`;
+        break;
+      case 'copy':
+        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+          const fullContent = `${shareMessage}\n\nLire la story complète: ${shareUrl}`;
+          navigator.clipboard.writeText(fullContent);
+          addToast('Lien copié!', 'success');
+        }
+        setShowShareModal(false);
+        return;
+    }
+
+    if (url && typeof window !== 'undefined') {
+      window.open(url, '_blank');
+    }
+    setShowShareModal(false);
   };
 
   if (loading) {
@@ -236,8 +474,86 @@ export default function StoryDetailScreen() {
 
           if (timerExpired || currentStory.status === 'completed') {
             return (
-              <View style={styles.completedMessage}>
-                <Text style={styles.completedMessageText}>This story has been completed</Text>
+              <View>
+                <View style={styles.actionBarTop}>
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    onPress={() => router.push(`/(app)/story/${id}/branches`)}
+                  >
+                    <Text style={styles.actionIcon}>🌳</Text>
+                    <Text style={styles.actionLabel}>Branches</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.actionBar}>
+                  <TouchableOpacity
+                    style={[styles.actionButton, userReaction === '❤️' && styles.actionButtonActive]}
+                    onPress={() => handleLike(id!)}
+                  >
+                    <Text style={styles.actionIcon}>❤️</Text>
+                    <Text style={[styles.actionLabel, userReaction === '❤️' && styles.actionLabelActive]}>
+                      {(reactions['❤️'] || 0) > 0 ? reactions['❤️'] : 'J\'aime'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    onPress={() => setShowComments(!showComments)}
+                  >
+                    <Text style={styles.actionIcon}>💬</Text>
+                    <Text style={styles.actionLabel}>Commenter</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    onPress={handleShare}
+                  >
+                    <Text style={styles.actionIcon}>↗️</Text>
+                    <Text style={styles.actionLabel}>Partager</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {showComments && (
+                  <View style={styles.commentsSection}>
+                    <ScrollView style={styles.commentsList}>
+                      {comments.length === 0 ? (
+                        <Text style={styles.emptyCommentsText}>Aucun commentaire pour le moment</Text>
+                      ) : (
+                        comments.map((comment) => (
+                          <View key={comment.id} style={styles.commentItem}>
+                            <Text style={styles.commentAuthor}>
+                              {comment.profiles?.username || 'Anonyme'}
+                            </Text>
+                            <Text style={styles.commentText}>{comment.text}</Text>
+                          </View>
+                        ))
+                      )}
+                    </ScrollView>
+
+                    {user && (
+                      <View style={styles.commentInputContainer}>
+                        <TextInput
+                          style={styles.commentInput}
+                          placeholder="Ajouter un commentaire..."
+                          value={commentText}
+                          onChangeText={setCommentText}
+                          multiline
+                          maxLength={500}
+                        />
+                        <TouchableOpacity
+                          style={styles.submitButton}
+                          onPress={handleSubmitComment}
+                        >
+                          <Text style={styles.submitButtonText}>Envoyer</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </View>
+                )}
+
+                <View style={styles.completedMessage}>
+                  <Text style={styles.completedMessageText}>This story has been completed</Text>
+                </View>
               </View>
             );
           }
@@ -300,6 +616,66 @@ export default function StoryDetailScreen() {
           return null;
         })()}
       </View>
+
+      <Modal
+        visible={showShareModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowShareModal(false)}
+      >
+        <View style={styles.shareModalOverlay}>
+          <View style={styles.shareModalContent}>
+            <View style={styles.shareModalHeader}>
+              <Text style={styles.shareModalTitle}>Partager cette story</Text>
+              <TouchableOpacity onPress={() => setShowShareModal(false)}>
+                <Text style={styles.shareModalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.shareOptions}>
+              <TouchableOpacity
+                style={styles.shareOption}
+                onPress={() => shareToNetwork('facebook')}
+              >
+                <Text style={styles.shareOptionIcon}>f</Text>
+                <Text style={styles.shareOptionLabel}>Facebook</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.shareOption}
+                onPress={() => shareToNetwork('twitter')}
+              >
+                <Text style={styles.shareOptionIcon}>𝕏</Text>
+                <Text style={styles.shareOptionLabel}>Twitter</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.shareOption}
+                onPress={() => shareToNetwork('whatsapp')}
+              >
+                <Text style={styles.shareOptionIcon}>💬</Text>
+                <Text style={styles.shareOptionLabel}>WhatsApp</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.shareOption}
+                onPress={() => shareToNetwork('linkedin')}
+              >
+                <Text style={styles.shareOptionIcon}>in</Text>
+                <Text style={styles.shareOptionLabel}>LinkedIn</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.shareOption}
+                onPress={() => shareToNetwork('copy')}
+              >
+                <Text style={styles.shareOptionIcon}>🔗</Text>
+                <Text style={styles.shareOptionLabel}>Copier le lien</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -448,6 +824,57 @@ const styles = StyleSheet.create({
   actionButtonWrapper: {
     flex: 1,
   },
+  actionBarTop: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.neutral.white,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.neutral[200],
+  },
+  actionBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.neutral.white,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.neutral[200],
+    gap: spacing.sm,
+  },
+  actionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: 8,
+    backgroundColor: colors.primaryLight,
+  },
+  actionIcon: {
+    fontSize: 18,
+  },
+  actionLabel: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.primary,
+  },
+  actionButtonActive: {
+    backgroundColor: colors.primary,
+  },
+  actionLabelActive: {
+    color: colors.neutral.white,
+  },
+  commentsSection: {
+    backgroundColor: colors.neutral[50],
+    borderBottomWidth: 1,
+    borderBottomColor: colors.neutral[200],
+  },
   completedMessage: {
     backgroundColor: colors.successLight,
     paddingHorizontal: spacing.lg,
@@ -471,5 +898,125 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.lg,
     marginBottom: spacing.lg,
     fontSize: typography.fontSize.sm,
+  },
+  commentsList: {
+    maxHeight: 250,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  commentItem: {
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.sm,
+    backgroundColor: colors.neutral.white,
+    borderRadius: borderRadius.md,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.primary,
+  },
+  commentAuthor: {
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.primary,
+    marginBottom: spacing.xs,
+    textTransform: 'capitalize',
+  },
+  commentText: {
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral[700],
+    lineHeight: 20,
+  },
+  emptyCommentsText: {
+    textAlign: 'center',
+    color: colors.neutral[400],
+    marginVertical: spacing.lg,
+    fontSize: typography.fontSize.sm,
+  },
+  commentInputContainer: {
+    borderTopWidth: 1,
+    borderTopColor: colors.neutral[200],
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.neutral.white,
+    flexDirection: 'row',
+    gap: spacing.md,
+    alignItems: 'flex-end',
+  },
+  commentInput: {
+    flex: 1,
+    backgroundColor: colors.neutral[50],
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    fontSize: typography.fontSize.sm,
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+    maxHeight: 100,
+    color: colors.neutral[900],
+  },
+  submitButton: {
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.full,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  submitButtonText: {
+    color: colors.neutral.white,
+    fontWeight: typography.fontWeight.bold,
+    fontSize: typography.fontSize.sm,
+  },
+  shareModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  shareModalContent: {
+    backgroundColor: colors.neutral.white,
+    borderRadius: borderRadius.lg,
+    padding: spacing.lg,
+    width: '90%',
+    maxWidth: 400,
+  },
+  shareModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.neutral[200],
+    paddingBottom: spacing.md,
+  },
+  shareModalTitle: {
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral[900],
+  },
+  shareModalClose: {
+    fontSize: 24,
+    color: colors.neutral[500],
+  },
+  shareOptions: {
+    gap: spacing.md,
+  },
+  shareOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.neutral[50],
+    borderRadius: borderRadius.md,
+    gap: spacing.md,
+  },
+  shareOptionIcon: {
+    fontSize: 24,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.primary,
+  },
+  shareOptionLabel: {
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[900],
   },
 });

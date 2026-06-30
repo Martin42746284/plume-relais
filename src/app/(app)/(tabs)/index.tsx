@@ -1,5 +1,5 @@
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { useEffect } from 'react';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../../store/authStore';
 import { useNotifications } from '../../../hooks/useNotifications';
@@ -26,14 +26,23 @@ export default function HomeScreen() {
         <View style={[styles.header, shadows.md]}>
           <View style={styles.headerContent}>
             <View>
-              <Text style={styles.greeting}>Welcome back!</Text>
-              <Text style={styles.username}>{profile?.username || 'User'}</Text>
+              <Text style={styles.greeting}>Bienvenue!</Text>
+              <Text style={styles.username}>{profile?.username || 'Utilisateur'}</Text>
             </View>
-            <View style={styles.headerBadge}>
-              <Text style={styles.badgeText}>L</Text>
-            </View>
+            {profile?.avatar_url ? (
+              <Image
+                source={{ uri: profile.avatar_url }}
+                style={styles.avatarImage}
+              />
+            ) : (
+              <View style={styles.headerBadge}>
+                <Text style={styles.badgeText}>
+                  {(profile?.username || '?').substring(0, 1).toUpperCase()}
+                </Text>
+              </View>
+            )}
           </View>
-          <Text style={styles.headerSubtext}>Ready to craft amazing stories?</Text>
+          <Text style={styles.headerSubtext}>Prêt à créer des histoires incroyables?</Text>
         </View>
       </AnimatedFade>
 
@@ -50,7 +59,7 @@ export default function HomeScreen() {
 
       <AnimatedSlide from="bottom" duration={500} delay={400}>
         <View style={styles.quickActions}>
-          <Text style={styles.sectionTitle}>Quick Actions</Text>
+          <Text style={styles.sectionTitle}>Actions rapides</Text>
 
           <TouchableOpacity
             style={styles.actionCard}
@@ -58,8 +67,8 @@ export default function HomeScreen() {
           >
             <Text style={styles.actionIcon}>+</Text>
             <View style={styles.actionContent}>
-              <Text style={styles.actionTitle}>Create Story</Text>
-              <Text style={styles.actionDesc}>Start a new collaborative story</Text>
+              <Text style={styles.actionTitle}>Créer une histoire</Text>
+              <Text style={styles.actionDesc}>Commencer une nouvelle histoire collaborative</Text>
             </View>
           </TouchableOpacity>
 
@@ -69,8 +78,8 @@ export default function HomeScreen() {
           >
             <Text style={styles.actionIcon}>*</Text>
             <View style={styles.actionContent}>
-              <Text style={styles.actionTitle}>Browse Stories</Text>
-              <Text style={styles.actionDesc}>Join open stories and vote</Text>
+              <Text style={styles.actionTitle}>Explorer les histoires</Text>
+              <Text style={styles.actionDesc}>Rejoindre les histoires ouvertes et voter</Text>
             </View>
           </TouchableOpacity>
 
@@ -80,8 +89,8 @@ export default function HomeScreen() {
           >
             <Text style={styles.actionIcon}>@</Text>
             <View style={styles.actionContent}>
-              <Text style={styles.actionTitle}>View Profile</Text>
-              <Text style={styles.actionDesc}>Manage your account</Text>
+              <Text style={styles.actionTitle}>Mon profil</Text>
+              <Text style={styles.actionDesc}>Gérer votre compte</Text>
             </View>
           </TouchableOpacity>
 
@@ -92,7 +101,7 @@ export default function HomeScreen() {
             <Text style={styles.actionIcon}>📬</Text>
             <View style={styles.actionContent}>
               <Text style={styles.actionTitle}>Invitations</Text>
-              <Text style={styles.actionDesc}>View story invitations</Text>
+              <Text style={styles.actionDesc}>Voir les invitations aux histoires</Text>
             </View>
           </TouchableOpacity>
         </View>
@@ -100,7 +109,7 @@ export default function HomeScreen() {
 
       <AnimatedSlide from="bottom" duration={500} delay={600}>
         <View style={styles.infoSection}>
-          <Text style={styles.sectionTitle}>How It Works</Text>
+          <Text style={styles.sectionTitle}>Comment ça marche</Text>
 
           <View style={styles.step}>
             <View style={styles.stepNumber}>
@@ -162,6 +171,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  avatarImage: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    backgroundColor: colors.neutral[200],
   },
   badgeText: {
     fontSize: 24,
