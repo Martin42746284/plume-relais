@@ -18,6 +18,9 @@ export function formatBlindStoryPreview(
   return `[... story continues ...]\n\n${preview}`;
 }
 
+export const canViewContributions = () => true;
+export const canContribute = () => true;
+
 export function getStoryReadableContent(
   openingParagraph: string,
   contributions: Array<{ text: string; creator?: { username: string } }>,

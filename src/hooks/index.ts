@@ -9,3 +9,9 @@ export { useTurnSync } from './useTurnSync';
 
 // Notifications
 export { useNotifications } from './useNotifications';
+
+// Image upload
+export { useImageUpload } from './useImageUpload';
+
+// Haptics
+export { useHaptics } from './useHaptics';

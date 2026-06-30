@@ -79,13 +79,8 @@ export default function ManageTurnScreen() {
       let message = hasTie
         ? `Tie detected! "${winningContribution.text}" selected.`
         : `"${winningContribution.text}" won!`;
-      
-      if (result?.story_completed) {
-        message += '\nStory completed!';
-      } else {
-        message += '\nNew turn created.';
-      }
-      
+
+      message += '\nNew turn created.';
       addToast(message, 'success');
       router.back();
     } catch (err) {
@@ -191,8 +186,8 @@ export default function ManageTurnScreen() {
         )}
       </View>
 
-      {currentTurn.status === 'open' && turnContributions.length > 0 && (
-        <View style={styles.actions}>
+      <View style={styles.actions}>
+        {currentTurn.status === 'open' && turnContributions.length > 0 && (
           <Button
             label="Close Turn & Select Winner"
             onPress={handleCloseTurn}
@@ -200,15 +195,24 @@ export default function ManageTurnScreen() {
             loading={loading}
             disabled={loading}
           />
+        )}
 
+        {currentStory?.visibility === 'private' && (
           <Button
-            label="Back"
-            onPress={() => router.back()}
+            label="Manage Invitations"
+            onPress={() => router.push(`/(app)/story/${id}/invite`)}
             variant="outline"
             disabled={loading}
           />
-        </View>
-      )}
+        )}
+
+        <Button
+          label="Back"
+          onPress={() => router.back()}
+          variant="outline"
+          disabled={loading}
+        />
+      </View>
 
       {currentTurn.status === 'closed' && (
         <View style={styles.closedSection}>

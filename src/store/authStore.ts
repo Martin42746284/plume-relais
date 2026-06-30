@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { supabase } from '../utils/supabase';
 import type { User } from '@supabase/supabase-js';
 
-interface UserProfile {
+export interface UserProfile {
   id: string;
   email: string;
   username: string;
@@ -19,6 +19,7 @@ interface AuthStore {
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   setUser: (user: User | null) => void;
+  setProfile: (profile: UserProfile) => void;
   checkSession: () => Promise<void>;
 }
 
@@ -127,5 +128,9 @@ export const useAuthStore = create<AuthStore>((set) => ({
 
   setUser: (user: User | null) => {
     set({ user });
+  },
+
+  setProfile: (profile: UserProfile) => {
+    set({ profile });
   },
 }));

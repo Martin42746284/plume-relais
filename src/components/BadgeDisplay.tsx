@@ -1,5 +1,7 @@
-import { View, Text, StyleSheet, FlatList } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Animated } from 'react-native';
 import { useReputationStore, type Badge } from '../store/reputationStore';
+import { useRef, useEffect } from 'react';
+import { colors, spacing, borderRadius, typography } from '../styles/theme';
 
 interface BadgeDisplayProps {
   badges: Badge[];
@@ -9,25 +11,48 @@ export function BadgeDisplay({ badges }: BadgeDisplayProps) {
   const { getBadgeInfo } = useReputationStore();
 
   if (badges.length === 0) {
-    return null;
+    return (
+      <View style={styles.emptyContainer}>
+        <Text style={styles.emptyTitle}>🏆 No Badges Yet</Text>
+        <Text style={styles.emptyText}>Keep contributing to earn badges!</Text>
+      </View>
+    );
   }
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Badges</Text>
+      <Text style={styles.title}>🏆 Your Badges</Text>
       <FlatList
         data={badges}
         keyExtractor={(item) => item.id}
         numColumns={2}
         scrollEnabled={false}
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
           const info = getBadgeInfo(item.badge_type as any);
+          const scaleAnim = useRef(new Animated.Value(0)).current;
+
+          useEffect(() => {
+            Animated.spring(scaleAnim, {
+              toValue: 1,
+              useNativeDriver: true,
+              speed: 5,
+              bounciness: 10,
+              delay: index * 100,
+            }).start();
+          }, []);
+
           return (
-            <View style={styles.badgeCard}>
+            <Animated.View
+              style={[
+                styles.badgeCard,
+                { transform: [{ scale: scaleAnim }] },
+              ]}
+            >
               <Text style={styles.badgeIcon}>{info.icon}</Text>
               <Text style={styles.badgeLabel}>{info.label}</Text>
+              <Text style={styles.badgeDescription}>{info.description}</Text>
               <Text style={styles.badgeCount}>×{item.count}</Text>
-            </View>
+            </Animated.View>
           );
         }}
       />
@@ -37,37 +62,65 @@ export function BadgeDisplay({ badges }: BadgeDisplayProps) {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 16,
+    marginVertical: spacing.lg,
+    paddingHorizontal: spacing.lg,
   },
   title: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#1f2937',
-    marginBottom: 12,
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral[900],
+    marginBottom: spacing.md,
+  },
+  emptyContainer: {
+    paddingVertical: spacing['2xl'],
+    paddingHorizontal: spacing.lg,
+    alignItems: 'center',
+  },
+  emptyTitle: {
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[700],
+    marginBottom: spacing.sm,
+  },
+  emptyText: {
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral[500],
   },
   badgeCard: {
     flex: 1,
-    backgroundColor: '#fff',
-    padding: 12,
-    margin: 8,
-    borderRadius: 8,
+    backgroundColor: colors.neutral.white,
+    padding: spacing.md,
+    margin: spacing.sm,
+    borderRadius: borderRadius.lg,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderWidth: 2,
+    borderColor: colors.primaryLight,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 2,
   },
   badgeIcon: {
-    fontSize: 32,
-    marginBottom: 4,
+    fontSize: 40,
+    marginBottom: spacing.sm,
   },
   badgeLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#1f2937',
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.neutral[900],
     textAlign: 'center',
   },
+  badgeDescription: {
+    fontSize: typography.fontSize.xs,
+    color: colors.neutral[500],
+    textAlign: 'center',
+    marginVertical: spacing.xs,
+  },
   badgeCount: {
-    fontSize: 10,
-    color: '#6b7280',
-    marginTop: 4,
+    fontSize: typography.fontSize.xs,
+    color: colors.primary,
+    fontWeight: typography.fontWeight.semibold,
+    marginTop: spacing.sm,
   },
 });

@@ -1,5 +1,7 @@
-import { TouchableOpacity, Text, StyleSheet, ActivityIndicator, ViewStyle } from 'react-native';
+import { TouchableOpacity, Text, StyleSheet, ActivityIndicator, ViewStyle, Animated } from 'react-native';
+import { useRef } from 'react';
 import { colors, spacing, borderRadius, typography } from '../styles/theme';
+import { useHaptics } from '../hooks/useHaptics';
 
 export type ButtonVariant = 'primary' | 'success' | 'danger' | 'outline';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -26,6 +28,31 @@ export function Button({
   fullWidth = true,
 }: ButtonProps) {
   const isDisabled = disabled || loading;
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const { light } = useHaptics();
+
+  const handlePressIn = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 0.95,
+      useNativeDriver: true,
+      speed: 20,
+      bounciness: 8,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 20,
+      bounciness: 8,
+    }).start();
+  };
+
+  const handlePress = async () => {
+    await light();
+    onPress();
+  };
 
   const getBackgroundColor = () => {
     if (isDisabled) return colors.neutral[300];
@@ -73,38 +100,42 @@ export function Button({
   };
 
   return (
-    <TouchableOpacity
-      onPress={onPress}
-      disabled={isDisabled}
-      style={[
-        styles.button,
-        {
-          backgroundColor: getBackgroundColor(),
-          paddingVertical: getPaddingVertical(),
-          width: fullWidth ? '100%' : 'auto',
-          borderWidth: variant === 'outline' ? 1 : 0,
-          borderColor: variant === 'outline' ? colors.primary : undefined,
-          opacity: isDisabled ? 0.6 : 1,
-        },
-        style,
-      ]}
-    >
-      {loading ? (
-        <ActivityIndicator color={getTextColor()} />
-      ) : (
-        <Text
-          style={[
-            styles.text,
-            {
-              color: getTextColor(),
-              fontSize: getFontSize(),
-            },
-          ]}
-        >
-          {label}
-        </Text>
-      )}
-    </TouchableOpacity>
+    <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+      <TouchableOpacity
+        onPress={handlePress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        disabled={isDisabled}
+        style={[
+          styles.button,
+          {
+            backgroundColor: getBackgroundColor(),
+            paddingVertical: getPaddingVertical(),
+            width: fullWidth ? '100%' : 'auto',
+            borderWidth: variant === 'outline' ? 1 : 0,
+            borderColor: variant === 'outline' ? colors.primary : undefined,
+            opacity: isDisabled ? 0.6 : 1,
+          },
+          style,
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator color={getTextColor()} />
+        ) : (
+          <Text
+            style={[
+              styles.text,
+              {
+                color: getTextColor(),
+                fontSize: getFontSize(),
+              },
+            ]}
+          >
+            {label}
+          </Text>
+        )}
+      </TouchableOpacity>
+    </Animated.View>
   );
 }
 

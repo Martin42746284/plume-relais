@@ -6,11 +6,14 @@ import {
   StyleSheet,
   ScrollView,
   Modal,
+  Image,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
 import { useStoryStore } from '../../store/storyStore';
 import { useToastStore } from '../../store/toastStore';
+import { useImageUpload } from '../../hooks/useImageUpload';
 import { colors, spacing, borderRadius, typography } from '../../styles/theme';
 import { Button } from '../../components/Button';
 import { FormInput } from '../../components/FormInput';
@@ -27,10 +30,31 @@ export default function CreateStoryScreen() {
   const [maxContributions, setMaxContributions] = useState('10');
   const [totalDuration, setTotalDuration] = useState('3600');
   const [displayMode, setDisplayMode] = useState<'full' | 'blind'>('full');
+  const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const { uploading, selectAndUpload } = useImageUpload();
 
   // Fixed turn duration (10 minutes) - managed manually by creator
   const TURN_DURATION = 600;
+
+  const handlePickCoverImage = async () => {
+    if (uploading) return;
+    try {
+      // Note: Make sure the 'story-covers' bucket exists in Supabase Storage
+      // Go to Supabase → Storage → Create new bucket "story-covers" (public)
+      const result = await selectAndUpload('story-covers', user?.id || 'anonymous');
+      if (result) {
+        setCoverImageUrl(result.url);
+        addToast('✅ Cover image uploaded!', 'success');
+      } else {
+        addToast('Image upload cancelled', 'info');
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to upload image';
+      addToast(`❌ ${message}`, 'error');
+      console.error('Cover image upload error:', err);
+    }
+  };
 
   const handleCreate = async () => {
     const newErrors: Record<string, string> = {};
@@ -78,6 +102,7 @@ export default function CreateStoryScreen() {
         total_duration: totalDurationNum,
         display_mode: displayMode,
         status: 'active',
+        cover_image_url: coverImageUrl || undefined,
       });
 
       addToast('Story created successfully!', 'success');
@@ -112,6 +137,32 @@ export default function CreateStoryScreen() {
           multiline
           numberOfLines={4}
         />
+
+        <View style={styles.coverImageSection}>
+          <Text style={styles.label}>Cover Image (Optional)</Text>
+          {coverImageUrl && (
+            <Image
+              source={{ uri: coverImageUrl }}
+              style={styles.coverImagePreview}
+            />
+          )}
+          <TouchableOpacity
+            style={[
+              styles.uploadButton,
+              (uploading || loading) && styles.uploadButtonDisabled,
+            ]}
+            onPress={handlePickCoverImage}
+            disabled={uploading || loading}
+          >
+            {uploading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.uploadButtonText}>
+                {coverImageUrl ? 'Change Image' : 'Upload Image'}
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
 
         <View style={styles.row}>
           <View style={[styles.field, styles.fieldHalf]}>
@@ -321,6 +372,32 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
     marginBottom: spacing.lg,
     fontStyle: 'italic',
+  },
+  coverImageSection: {
+    marginBottom: spacing.lg,
+  },
+  coverImagePreview: {
+    width: '100%',
+    height: 200,
+    borderRadius: borderRadius.lg,
+    marginBottom: spacing.md,
+    backgroundColor: colors.neutral[200],
+  },
+  uploadButton: {
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.lg,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  uploadButtonDisabled: {
+    opacity: 0.6,
+  },
+  uploadButtonText: {
+    color: colors.neutral.white,
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
   },
   buttonsContainer: {
     gap: spacing.lg,

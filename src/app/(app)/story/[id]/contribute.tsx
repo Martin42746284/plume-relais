@@ -5,6 +5,7 @@ import { useAuthStore } from '../../../../store/authStore';
 import { useContributionStore } from '../../../../store/contributionStore';
 import { useStoryStore } from '../../../../store/storyStore';
 import { TurnTimer } from '../../../../components/TurnTimer';
+import { ContributionTimer } from '../../../../components/ContributionTimer';
 import { formatBlindStoryPreview } from '../../../../utils/visibilityRules';
 import { useRealtimeSubscription } from '../../../../hooks/useRealtimeSubscription';
 import { colors, spacing, borderRadius, typography, shadows } from '../../../../styles/theme';
@@ -118,6 +119,13 @@ export default function ContributeScreen() {
           </Text>
         </View>
       </View>
+
+      {currentTurn && (
+        <ContributionTimer
+          duration={currentStory?.turn_duration || 600}
+          enabled={currentStory?.status === 'active'}
+        />
+      )}
 
       <View style={styles.formSection}>
         <FormInput

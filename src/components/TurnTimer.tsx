@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Animated } from 'react-native';
+import { useRef } from 'react';
+import { colors, spacing, borderRadius, typography } from '../styles/theme';
 
 interface TurnTimerProps {
   createdAt: string | undefined;
@@ -12,6 +14,7 @@ interface TurnTimerProps {
 export function TurnTimer({ createdAt, duration, durationSeconds, enabled = true, onExpire }: TurnTimerProps) {
   const finalDuration = durationSeconds || duration || 0;
   const [timeRemaining, setTimeRemaining] = useState(0);
+  const pulseAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     if (!enabled || finalDuration === 0 || !createdAt) return;
@@ -35,6 +38,27 @@ export function TurnTimer({ createdAt, duration, durationSeconds, enabled = true
     return () => clearInterval(interval);
   }, [createdAt, finalDuration, enabled, onExpire]);
 
+  useEffect(() => {
+    if (timeRemaining > 0 && timeRemaining <= 60) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.1,
+            duration: 500,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 500,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+    } else {
+      pulseAnim.setValue(1);
+    }
+  }, [timeRemaining, pulseAnim]);
+
   if (!enabled || finalDuration === 0) {
     return null;
   }
@@ -42,47 +66,64 @@ export function TurnTimer({ createdAt, duration, durationSeconds, enabled = true
   const minutes = Math.floor(timeRemaining / 60);
   const seconds = Math.floor(timeRemaining % 60);
   const isExpired = timeRemaining === 0;
+  const isLowTime = timeRemaining > 0 && timeRemaining <= 60;
 
   return (
-    <View style={[styles.container, isExpired && styles.expired]}>
-      <Text style={styles.label}>Time Remaining</Text>
-      <Text style={styles.time}>
+    <Animated.View
+      style={[
+        styles.container,
+        isExpired && styles.expired,
+        isLowTime && { transform: [{ scale: pulseAnim }] },
+      ]}
+    >
+      <Text style={styles.label}>⏱️ Time Remaining</Text>
+      <Text style={[styles.time, isLowTime && styles.timeLow]}>
         {minutes}:{seconds.toString().padStart(2, '0')}
       </Text>
       {isExpired && (
         <Text style={styles.expiredText}>⏹️ This turn has ended</Text>
       )}
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#f0f9ff',
-    padding: 16,
-    borderRadius: 8,
+    backgroundColor: colors.primaryLight,
+    padding: spacing.lg,
+    borderRadius: borderRadius.lg,
     borderLeftWidth: 4,
-    borderLeftColor: '#3b82f6',
-    marginVertical: 12,
+    borderLeftColor: colors.primary,
+    marginVertical: spacing.md,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   expired: {
-    backgroundColor: '#fef2f2',
-    borderLeftColor: '#ef4444',
+    backgroundColor: colors.dangerLight,
+    borderLeftColor: colors.danger,
+    shadowColor: colors.danger,
   },
   label: {
-    fontSize: 12,
-    color: '#6b7280',
-    marginBottom: 4,
+    fontSize: typography.fontSize.xs,
+    color: colors.neutral[600],
+    marginBottom: spacing.xs,
+    fontWeight: typography.fontWeight.semibold,
   },
   time: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#1f2937',
+    fontSize: typography.fontSize['3xl'],
+    fontWeight: typography.fontWeight.bold,
+    color: colors.primary,
+  },
+  timeLow: {
+    color: colors.danger,
   },
   expiredText: {
-    fontSize: 13,
-    color: '#ef4444',
-    fontWeight: '600',
-    marginTop: 8,
+    fontSize: typography.fontSize.sm,
+    color: colors.danger,
+    fontWeight: typography.fontWeight.semibold,
+    marginTop: spacing.md,
   },
 });

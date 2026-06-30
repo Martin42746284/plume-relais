@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Image,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useStoryStore } from '../../../../store/storyStore';
@@ -20,6 +21,7 @@ import { useRealtimeSubscription } from '../../../../hooks/useRealtimeSubscripti
 import { colors, spacing, borderRadius, typography, shadows } from '../../../../styles/theme';
 import { Button } from '../../../../components/Button';
 import { useToastStore } from '../../../../store/toastStore';
+import { notificationService } from '../../../../utils/notificationService';
 
 export default function StoryDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -195,6 +197,12 @@ export default function StoryDetailScreen() {
       )}
 
       <View style={styles.storyContent}>
+        {currentStory.cover_image_url && (
+          <Image
+            source={{ uri: currentStory.cover_image_url }}
+            style={styles.coverImage}
+          />
+        )}
         <View style={styles.storyHeader}>
           <Text style={styles.storyTitle}>{currentStory.title}</Text>
           <Text style={styles.storyAuthorLine}>by {currentStory.creator?.username}</Text>
@@ -264,6 +272,13 @@ export default function StoryDetailScreen() {
                       />
                     </View>
                   )}
+                  <View style={styles.actionButtonWrapper}>
+                    <Button
+                      label="Branches"
+                      onPress={() => router.push(`/(app)/story/${id}/branches`)}
+                      variant="outline"
+                    />
+                  </View>
                 </View>
               </View>
             );
@@ -271,7 +286,14 @@ export default function StoryDetailScreen() {
 
           if (!isParticipant && currentStory.status === 'active') {
             return (
-              <Button label="Join Story" onPress={handleJoin} variant="success" />
+              <View style={styles.actionsContainer}>
+                <Button label="Join Story" onPress={handleJoin} variant="success" />
+                <Button
+                  label="View Branches"
+                  onPress={() => router.push(`/(app)/story/${id}/branches`)}
+                  variant="outline"
+                />
+              </View>
             );
           }
 
@@ -352,13 +374,18 @@ const styles = StyleSheet.create({
     fontWeight: typography.fontWeight.medium,
   },
   storyContent: {
-    padding: spacing.xl,
-    paddingBottom: spacing['3xl'],
     backgroundColor: colors.neutral.white,
+  },
+  coverImage: {
+    width: '100%',
+    height: 250,
+    backgroundColor: colors.neutral[200],
   },
   storyHeader: {
     alignItems: 'center',
     marginBottom: spacing.xl,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xl,
     paddingBottom: spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.neutral[200],
@@ -379,6 +406,8 @@ const styles = StyleSheet.create({
   },
   narrativeContainer: {
     gap: spacing.lg,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.xl,
   },
   narrativeParagraph: {
     fontSize: typography.fontSize.base,

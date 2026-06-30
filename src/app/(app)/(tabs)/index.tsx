@@ -84,6 +84,17 @@ export default function HomeScreen() {
               <Text style={styles.actionDesc}>Manage your account</Text>
             </View>
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.actionCard}
+            onPress={() => router.push('/(app)/invitations')}
+          >
+            <Text style={styles.actionIcon}>📬</Text>
+            <View style={styles.actionContent}>
+              <Text style={styles.actionTitle}>Invitations</Text>
+              <Text style={styles.actionDesc}>View story invitations</Text>
+            </View>
+          </TouchableOpacity>
         </View>
       </AnimatedSlide>
 
@@ -145,7 +156,17 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   headerBadge: {
-    fontSize: 32,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  badgeText: {
+    fontSize: 24,
+    fontWeight: '700' as const,
+    color: colors.neutral.white,
   },
   greeting: {
     fontSize: typography.fontSize.base,

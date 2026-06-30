@@ -139,31 +139,76 @@ export const useStoryStore = create<StoryStore>((set, get) => ({
   fetchOpenStories: async () => {
     set({ loading: true, error: null });
     try {
-      const { data, error } = await supabase
+      const { data: userData } = await supabase.auth.getUser();
+      const userId = userData.user?.id;
+
+      // Fetch public stories
+      const { data: publicStories, error: publicError } = await supabase
         .from('stories')
         .select('*')
         .eq('status', 'active')
         .eq('visibility', 'public')
         .order('created_at', { ascending: false });
 
-      if (error) throw error;
+      if (publicError) throw publicError;
+
+      // Fetch private stories where user is creator
+      let privateStories = [];
+      if (userId) {
+        const { data: creatorStories } = await supabase
+          .from('stories')
+          .select('*')
+          .eq('status', 'active')
+          .eq('visibility', 'private')
+          .eq('creator_id', userId)
+          .order('created_at', { ascending: false });
+
+        privateStories = creatorStories || [];
+
+        // Fetch story_participants to get stories where user is invited
+        const { data: participants } = await supabase
+          .from('story_participants')
+          .select('story_id')
+          .eq('user_id', userId);
+
+        if (participants && participants.length > 0) {
+          const storyIds = participants.map(p => p.story_id);
+          const { data: participantStories } = await supabase
+            .from('stories')
+            .select('*')
+            .eq('status', 'active')
+            .eq('visibility', 'private')
+            .in('id', storyIds)
+            .order('created_at', { ascending: false });
+
+          if (participantStories) {
+            privateStories = [...privateStories, ...participantStories];
+          }
+        }
+      }
+
+      // Remove duplicates
+      const allStoriesMap = new Map<string, any>();
+      (publicStories || []).forEach(s => allStoriesMap.set(s.id, s));
+      privateStories.forEach(s => allStoriesMap.set(s.id, s));
+      const allStories = Array.from(allStoriesMap.values());
 
       // Fetch creator info separately
-      if (data && data.length > 0) {
-        const creatorIds = [...new Set(data.map(s => s.creator_id))];
+      if (allStories.length > 0) {
+        const creatorIds = [...new Set(allStories.map(s => s.creator_id))];
         const { data: creators } = await supabase
           .from('profiles')
           .select('id, username, avatar_url')
           .in('id', creatorIds);
 
         const creatorMap = new Map(creators?.map(c => [c.id, c]) || []);
-        const enrichedData = data.map(story => ({
+        const enrichedData = allStories.map(story => ({
           ...story,
           creator: creatorMap.get(story.creator_id),
         }));
         set({ openStories: enrichedData as Story[] });
       } else {
-        set({ openStories: data as Story[] });
+        set({ openStories: allStories as Story[] });
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to fetch open stories';
@@ -262,6 +307,7 @@ export const useStoryStore = create<StoryStore>((set, get) => ({
         total_duration: story.total_duration || 86400,
         display_mode: story.display_mode || 'full',
         status: story.status || 'active',
+        cover_image_url: story.cover_image_url || null,
       };
 
       const { data, error } = await supabase

@@ -7,6 +7,7 @@ import {
   FlatList,
   ScrollView,
   RefreshControl,
+  Image,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useStoryStore } from '../../../store/storyStore';
@@ -98,7 +99,13 @@ export default function StoriesScreen() {
         onPress={() => handleStoryPress(story.id)}
         activeOpacity={0.7}
       >
-        <View style={styles.storyCardHeader}>
+        {story.cover_image_url && (
+          <Image
+            source={{ uri: story.cover_image_url }}
+            style={styles.storyCardImage}
+          />
+        )}
+        <View style={[styles.storyCardHeader, story.cover_image_url && styles.storyCardHeaderOverlay]}>
           <View style={{ flex: 1 }}>
             <Text style={styles.storyTitle} numberOfLines={2}>
               {story.title}
@@ -168,21 +175,19 @@ export default function StoriesScreen() {
       </View>
 
       {loading && currentStories.length === 0 ? (
-        <LoadingState message="Loading stories..." />
+        <LoadingState />
       ) : error ? (
         <View style={styles.center}>
           <EmptyState
-            icon=""
+            icon="❌"
             title="Error Loading Stories"
-            description={error}
-            actionLabel="Try Again"
-            onAction={handleRefresh}
+            message={error}
           />
         </View>
       ) : currentStories.length === 0 ? (
         <View style={styles.center}>
           <EmptyState
-            icon={activeTab === 'my' ? '' : activeTab === 'open' ? '' : ''}
+            icon={activeTab === 'my' ? '📝' : activeTab === 'open' ? '📖' : '✅'}
             title={
               activeTab === 'my'
                 ? 'No Stories Yet'
@@ -190,15 +195,13 @@ export default function StoriesScreen() {
                 ? 'No Open Stories'
                 : 'No Completed Stories'
             }
-            description={
+            message={
               activeTab === 'my'
                 ? 'Create a story and start the relay!'
                 : activeTab === 'open'
                 ? 'Check back later for new stories to join'
                 : 'Completed stories will appear here'
             }
-            actionLabel={activeTab === 'my' ? 'Create Story' : undefined}
-            onAction={activeTab === 'my' ? handleCreateStory : undefined}
           />
         </View>
       ) : (
@@ -270,15 +273,24 @@ const styles = StyleSheet.create({
   storyCard: {
     backgroundColor: colors.neutral.white,
     borderRadius: borderRadius.lg,
-    padding: spacing.lg,
+    overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.neutral[200],
+  },
+  storyCardImage: {
+    width: '100%',
+    height: 150,
+    backgroundColor: colors.neutral[200],
   },
   storyCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     gap: spacing.md,
+    padding: spacing.lg,
+  },
+  storyCardHeaderOverlay: {
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
   },
   storyTitle: {
     fontSize: typography.fontSize.lg,

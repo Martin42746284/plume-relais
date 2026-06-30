@@ -1,4 +1,5 @@
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, Animated } from 'react-native';
+import { useEffect, useRef } from 'react';
 import { colors, spacing, borderRadius } from '../styles/theme';
 
 interface SkeletonLoaderProps {
@@ -14,14 +15,34 @@ export function SkeletonLoader({
   borderRadius: radius = borderRadius.md,
   style,
 }: SkeletonLoaderProps) {
+  const opacity = useRef(new Animated.Value(0.3)).current;
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, {
+          toValue: 1,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+          toValue: 0.3,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  }, [opacity]);
+
   return (
-    <View
+    <Animated.View
       style={[
         styles.skeleton,
         {
           width,
           height,
           borderRadius: radius,
+          opacity,
         },
         style,
       ]}
@@ -33,6 +54,7 @@ export function SkeletonLoader({
 export function StoryCardSkeleton() {
   return (
     <View style={styles.card}>
+      <SkeletonLoader width="100%" height={150} style={styles.mb12} borderRadius={borderRadius.lg} />
       <SkeletonLoader width="80%" height={20} style={styles.mb12} />
       <SkeletonLoader width="40%" height={14} style={styles.mb16} />
       <SkeletonLoader width="30%" height={14} />
@@ -51,6 +73,9 @@ export function ContributionSkeleton() {
     </View>
   );
 }
+
+export const SkeletonCard = StoryCardSkeleton;
+export const SkeletonList = ContributionSkeleton;
 
 const styles = StyleSheet.create({
   skeleton: {

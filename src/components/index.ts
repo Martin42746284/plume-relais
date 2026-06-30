@@ -11,3 +11,7 @@ export { AnimatedFade, AnimatedSlide, AnimatedScale } from './AnimatedFade';
 
 // Skeleton Components
 export { SkeletonLoader, SkeletonCard, SkeletonList } from './SkeletonLoader';
+
+// Card and Badge Components
+export { Card } from './Card';
+export { Badge } from './Badge';

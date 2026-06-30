@@ -14,6 +14,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useStoryStore } from '../../../../store/storyStore';
 import { useAuthStore } from '../../../../store/authStore';
 import { supabase } from '../../../../utils/supabase';
+import { storyExportService } from '../../../../utils/storyExport';
 
 interface Comment {
   id: string;
@@ -166,12 +167,35 @@ export default function ReadStoryScreen() {
     if (!currentStory) return;
 
     try {
-      await Share.share({
-        message: `Check out "${currentStory.title}" on Plume Relais! A collaborative story.`,
-        title: currentStory.title,
-      });
+      // Share the full story text
+      await storyExportService.shareStoryWithLink(
+        currentStory,
+        `plumerelais://story/${currentStory.id}`
+      );
     } catch (error) {
       console.error('Error sharing:', error);
+    }
+  };
+
+  const handleShareAsText = async () => {
+    if (!currentStory) return;
+
+    try {
+      await storyExportService.shareStoryAsText(currentStory);
+    } catch (error) {
+      console.error('Error sharing text:', error);
+    }
+  };
+
+  const handleExportAsFile = async () => {
+    if (!currentStory) return;
+
+    try {
+      if (typeof window !== 'undefined') {
+        storyExportService.downloadStoryAsText(currentStory);
+      }
+    } catch (error) {
+      console.error('Error exporting:', error);
     }
   };
 
@@ -196,9 +220,17 @@ export default function ReadStoryScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>{currentStory.title}</Text>
         <Text style={styles.author}>by {currentStory.creator?.username}</Text>
-        <TouchableOpacity style={styles.shareButton} onPress={handleShare}>
-          <Text style={styles.shareButtonText}>Share</Text>
-        </TouchableOpacity>
+        <View style={styles.buttonGroup}>
+          <TouchableOpacity style={styles.shareButton} onPress={handleShare}>
+            <Text style={styles.shareButtonText}>Share 🔗</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.shareButton} onPress={handleShareAsText}>
+            <Text style={styles.shareButtonText}>Share Text 📋</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.shareButton} onPress={handleExportAsFile}>
+            <Text style={styles.shareButtonText}>Download 💾</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View style={styles.reactions}>
@@ -298,17 +330,25 @@ const styles = StyleSheet.create({
     color: '#666',
     marginBottom: 12,
   },
+  buttonGroup: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+    flexWrap: 'wrap',
+  },
   shareButton: {
     backgroundColor: '#3b82f6',
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderRadius: 6,
-    alignSelf: 'flex-start',
+    flex: 1,
+    minWidth: 80,
   },
   shareButtonText: {
     color: '#fff',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
+    textAlign: 'center',
   },
   reactions: {
     flexDirection: 'row',
