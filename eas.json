@@ -9,6 +9,7 @@
       "distribution": "internal"
     },
     "preview": {
+      "node": "20.19.4",
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "@EXPO_PUBLIC_SUPABASE_URL",
@@ -16,6 +17,10 @@
       }
     },
     "production": {
+      "node": "20.19.4",
+      "android": {
+        "resourceClass": "default"
+      },
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "@EXPO_PUBLIC_SUPABASE_URL",
