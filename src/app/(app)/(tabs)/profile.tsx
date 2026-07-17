@@ -70,7 +70,7 @@ export default function ProfileScreen() {
     try {
       const result = await selectAndUpload('avatars', `${user.id}`);
       if (!result) {
-        addToast('Failed to upload avatar', 'error');
+        addToast('Sélection de photo annulée', 'info');
         return;
       }
 

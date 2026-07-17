@@ -95,29 +95,29 @@ export const useImageUpload = () => {
       const name = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}.${ext}`;
       const path = `${folder}/${name}`;
 
-      let blob: Blob;
+      let fileData: ArrayBuffer;
 
       // Handle different URI formats
       if (Platform.OS === 'web') {
         // Web: URI is a data URL
         if (uri.startsWith('data:')) {
           const response = await fetch(uri);
-          blob = await response.blob();
+          fileData = await response.arrayBuffer();
         } else {
           // Handle file path
           const response = await fetch(uri);
-          blob = await response.blob();
+          fileData = await response.arrayBuffer();
         }
       } else {
         // Native: fetch from file URI
         const response = await fetch(uri);
-        blob = await response.blob();
+        fileData = await response.arrayBuffer();
       }
 
       // Upload to Supabase Storage
       const { data, error: uploadError } = await supabase.storage
         .from(bucket)
-        .upload(path, blob, {
+        .upload(path, fileData, {
           cacheControl: '3600',
           upsert: false,
           contentType: `image/${ext}`,
@@ -138,7 +138,7 @@ export const useImageUpload = () => {
       const message = err instanceof Error ? err.message : 'Failed to upload image';
       setError(message);
       console.error('Error uploading image:', err);
-      return null;
+      throw err;
     } finally {
       setUploading(false);
     }
