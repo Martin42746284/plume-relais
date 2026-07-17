@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
-import { useRouter, Link } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
 
 export default function LoginScreen() {
@@ -71,11 +71,9 @@ export default function LoginScreen() {
       <View style={styles.footer}>
         <Text style={styles.footerText}>
           Don't have an account?{' '}
-          <Link href="/(auth)/register" asChild>
-            <TouchableOpacity>
-              <Text style={styles.link}>Sign up</Text>
-            </TouchableOpacity>
-          </Link>
+          <TouchableOpacity onPress={() => router.push('/(auth)/register')}>
+            <Text style={styles.link}>Sign up</Text>
+          </TouchableOpacity>
         </Text>
       </View>
     </View>

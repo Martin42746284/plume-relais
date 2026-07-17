@@ -12,8 +12,8 @@ Notifications.setNotificationHandler({
 });
 
 export function useNotifications() {
-  const notificationListener = useRef<any>();
-  const responseListener = useRef<any>();
+  const notificationListener = useRef<Notifications.Subscription | null>(null);
+  const responseListener = useRef<Notifications.Subscription | null>(null);
 
   useEffect(() => {
     registerForPushNotifications();

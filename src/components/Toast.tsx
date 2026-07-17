@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated } from 'react-native';
 import { colors, spacing, borderRadius, typography } from '../styles/theme';
 
@@ -12,7 +12,7 @@ interface ToastProps {
 }
 
 export function Toast({ message, type = 'info', duration = 3000, onDismiss }: ToastProps) {
-  const opacity = new Animated.Value(1);
+  const opacity = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     const timer = setTimeout(() => {

@@ -1,56 +1,101 @@
-# Welcome to your Expo app 👋
+# Plume Relais
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Application mobile de narration collaborative : les utilisateurs créent une histoire, écrivent des continuations, votent et suivent son évolution en temps réel.
 
-## Get started
+## Stack
 
-1. Install dependencies
+- Expo + React Native + TypeScript
+- Expo Router pour la navigation par fichiers
+- Zustand pour l’état local
+- Supabase Auth, PostgreSQL et Realtime
+- Animations natives `Animated`
+- Notifications locales avec `expo-notifications`
+- Partage natif avec l’API `Share` de React Native
 
-   ```bash
-   npm install
-   ```
+## Prérequis
 
-2. Start the app
+- Node.js 20.19 ou supérieur
+- npm
+- Un projet Supabase configuré
+- Android Studio pour Android ou Xcode 26.4+ pour iOS
+- Pour Expo SDK 56 : Android 7+ et iOS 16.4+
 
-   ```bash
-   npx expo start
-   ```
+> Vérifiez les versions Expo réellement installées avec `npx expo install --check` avant une mise à jour de SDK. Une mise à niveau de SDK doit être faite avec `npx expo install` afin de conserver des versions compatibles.
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Installation
 
 ```bash
-npm run reset-project
+npm install
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Créez un fichier `.env` à la racine :
 
-### Other setup steps
+```env
+EXPO_PUBLIC_SUPABASE_URL=https://votre-projet.supabase.co
+EXPO_PUBLIC_SUPABASE_KEY=votre-cle-anon
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Lancez ensuite l’application :
 
-## Learn more
+```bash
+npm start
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+Commandes utiles :
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+npm run android
+npm run ios
+npm run web
+```
 
-## Join the community
+## Organisation
 
-Join our community of developers creating universal apps.
+```text
+src/
+├── app/          # Routes Expo Router et écrans
+├── components/   # Composants natifs réutilisables
+├── hooks/        # Notifications, realtime, upload et timers
+├── store/        # Stores Zustand
+├── styles/       # Tokens visuels et styles partagés
+└── utils/        # Supabase, export, notifications et validation
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Fonctionnalités finalisées
+
+- États de chargement globaux et par écran
+- Écrans vides contextualisés avec action de reprise
+- Error boundary global avec possibilité de réinitialisation
+- Toasts de succès, erreur, avertissement et information
+- Animations de fondu, glissement et apparition des listes
+- Notifications locales et canal Android par défaut
+- Partage de story via la feuille native iOS/Android
+- Commentaires, réactions et export de story
+- Synchronisation realtime des histoires, tours et contributions
+
+## Validation manuelle
+
+Tester sur un appareil physique ou un émulateur iOS et Android :
+
+- inscription, connexion, déconnexion et reprise de session ;
+- création, liste, actualisation et ouverture d’une histoire ;
+- états chargement, erreur puis « Réessayer », et liste vide ;
+- contribution, vote, timer et mise à jour realtime ;
+- commentaire, réaction et partage depuis une story terminée ;
+- permission de notifications et affichage d’une notification locale ;
+- rotation et petits écrans, sans débordement de texte.
+
+Vérifications automatisées disponibles :
+
+```bash
+npx tsc --noEmit
+npm run lint
+```
+
+Si `npm run lint` échoue sur `eslint/config`, réalignez ESLint et `eslint-config-expo` avec `npx expo install --fix` ou utilisez la version de Node supportée par la version Expo du projet.
+
+## Limites connues
+
+- Les notifications push distantes nécessitent un token Expo sauvegardé côté serveur et un service d’envoi backend.
+- La synchronisation des tours utilise encore une vérification périodique.
+- Il n’y a pas encore de mode hors ligne ni de pagination des histoires.

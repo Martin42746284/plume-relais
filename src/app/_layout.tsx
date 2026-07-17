@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
+import { ErrorBoundary } from '../components/ErrorBoundary';
+import { LoadingState } from '../components/LoadingState';
 import { useAuthStore } from '../store/authStore';
 import { useTurnSync } from '../hooks/useTurnSync';
 
@@ -27,7 +29,17 @@ function RootLayoutNav() {
     }
   }, [user, loading, segments]);
 
+  if (loading) {
+    return <LoadingState fullScreen label="Connexion en cours…" />;
+  }
+
   return <Stack screenOptions={{ headerShown: false }} />;
 }
 
-export default RootLayoutNav;
+export default function RootLayout() {
+  return (
+    <ErrorBoundary>
+      <RootLayoutNav />
+    </ErrorBoundary>
+  );
+}

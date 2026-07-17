@@ -187,7 +187,7 @@ export default function ManageTurnScreen() {
         {currentStory?.visibility === 'private' && (
           <Button
             label="Gérer les invitations"
-            onPress={() => router.push(`/(app)/story/${id}/invite`)}
+            onPress={() => router.push((`/(app)/story/${id}/invite`) as any)}
             variant="outline"
             disabled={loading}
           />

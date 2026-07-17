@@ -182,6 +182,8 @@ export default function StoriesScreen() {
             icon="❌"
             title="Erreur lors du chargement"
             message={error}
+            actionLabel="Réessayer"
+            onAction={handleRefresh}
           />
         </View>
       ) : currentStories.length === 0 ? (

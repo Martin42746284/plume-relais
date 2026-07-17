@@ -225,7 +225,7 @@ export default function StoryDetailScreen() {
 
   const handleContribute = () => {
     if (!id) return;
-    router.push(`/(app)/story/${id}/contribute`);
+    router.push((`/(app)/story/${id}/contribute`) as any);
   };
 
   const handleLike = async (storyId: string) => {
@@ -478,7 +478,7 @@ export default function StoryDetailScreen() {
                 <View style={styles.actionBarTop}>
                   <TouchableOpacity
                     style={styles.actionButton}
-                    onPress={() => router.push(`/(app)/story/${id}/branches`)}
+                    onPress={() => router.push((`/(app)/story/${id}/branches`) as any)}
                   >
                     <Text style={styles.actionIcon}>🌳</Text>
                     <Text style={styles.actionLabel}>Branches</Text>
@@ -574,7 +574,7 @@ export default function StoryDetailScreen() {
                     <View style={styles.actionButtonWrapper}>
                       <Button
                         label="Vote"
-                        onPress={() => router.push(`/(app)/story/${id}/vote`)}
+                        onPress={() => router.push((`/(app)/story/${id}/vote`) as any)}
                         variant="outline"
                       />
                     </View>
@@ -583,7 +583,7 @@ export default function StoryDetailScreen() {
                     <View style={styles.actionButtonWrapper}>
                       <Button
                         label="Manage"
-                        onPress={() => router.push(`/(app)/story/${id}/manage`)}
+                        onPress={() => router.push((`/(app)/story/${id}/manage`) as any)}
                         variant="outline"
                       />
                     </View>
@@ -591,7 +591,7 @@ export default function StoryDetailScreen() {
                   <View style={styles.actionButtonWrapper}>
                     <Button
                       label="Branches"
-                      onPress={() => router.push(`/(app)/story/${id}/branches`)}
+                      onPress={() => router.push((`/(app)/story/${id}/branches`) as any)}
                       variant="outline"
                     />
                   </View>
@@ -606,7 +606,7 @@ export default function StoryDetailScreen() {
                 <Button label="Join Story" onPress={handleJoin} variant="success" />
                 <Button
                   label="View Branches"
-                  onPress={() => router.push(`/(app)/story/${id}/branches`)}
+                  onPress={() => router.push((`/(app)/story/${id}/branches`) as any)}
                   variant="outline"
                 />
               </View>
