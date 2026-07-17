@@ -10,6 +10,7 @@ import {
   Image,
 } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { useStoryStore } from '../../../../store/storyStore';
 import { useAuthStore } from '../../../../store/authStore';
 import { supabase } from '../../../../utils/supabase';
@@ -204,7 +205,8 @@ export default function ReadStoryScreen() {
         }
       } else {
         // Sur mobile, utiliser Share
-        await storyExportService.shareStoryAsText(currentStory);
+        const deepLink = Linking.createURL(`story/${id}`);
+        await storyExportService.shareStoryWithLink(currentStory, deepLink);
       }
     } catch (error) {
       console.error('Error sharing text:', error);
@@ -247,10 +249,14 @@ export default function ReadStoryScreen() {
 
       {/* Story Content */}
       <View style={styles.content}>
-        <Text style={styles.storyText}>{currentStory.opening_paragraph}</Text>
+        <View style={styles.paragraphBlock}>
+          <Text style={styles.storyText}>{currentStory.opening_paragraph}</Text>
+          <Text style={styles.paragraphAuthor}>— {currentStory.creator?.username || 'Auteur'}</Text>
+        </View>
         {currentStory.contributions?.map((contribution: any) => (
-          <View key={contribution.id}>
-            <Text style={styles.storyText}>{'\n\n' + contribution.text}</Text>
+          <View key={contribution.id} style={styles.paragraphBlock}>
+            <Text style={styles.storyText}>{contribution.text}</Text>
+            <Text style={styles.paragraphAuthor}>— {contribution.creator?.username || 'Contributeur'}</Text>
           </View>
         ))}
       </View>
@@ -437,6 +443,9 @@ const styles = StyleSheet.create({
   reactionPickerEmoji: {
     fontSize: 24,
   },
+  paragraphBlock: {
+    marginBottom: spacing.xl,
+  },
   storyText: {
     fontSize: 16,
     lineHeight: 28,
@@ -444,6 +453,13 @@ const styles = StyleSheet.create({
     marginBottom: 0,
     textAlign: 'justify',
     fontFamily: 'Georgia, serif',
+  },
+  paragraphAuthor: {
+    marginTop: spacing.sm,
+    color: colors.neutral[500],
+    fontSize: typography.fontSize.sm,
+    fontStyle: 'italic',
+    textAlign: 'right',
   },
   reactionsBar: {
     flexDirection: 'row',

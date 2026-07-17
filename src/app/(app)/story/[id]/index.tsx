@@ -10,11 +10,11 @@ import {
   Alert,
   Image,
   TextInput,
-  Share,
   Platform,
   Modal,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { useStoryStore } from '../../../../store/storyStore';
 import { useAuthStore } from '../../../../store/authStore';
 import { useContributionStore } from '../../../../store/contributionStore';
@@ -25,7 +25,7 @@ import { useRealtimeSubscription } from '../../../../hooks/useRealtimeSubscripti
 import { colors, spacing, borderRadius, typography, shadows } from '../../../../styles/theme';
 import { Button } from '../../../../components/Button';
 import { useToastStore } from '../../../../store/toastStore';
-import { notificationService } from '../../../../utils/notificationService';
+import { storyExportService } from '../../../../utils/storyExport';
 
 export default function StoryDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -320,11 +320,9 @@ export default function StoryDetailScreen() {
     } else {
       // Mobile: use native Share API
       try {
-        const shareMessage = `Check out "${currentStory?.title}" on Plume Relais!`;
-        await Share.share({
-          message: shareMessage,
-          title: currentStory?.title || 'Plume Relais',
-        });
+        if (!currentStory) return;
+        const deepLink = Linking.createURL(`story/${id}`);
+        await storyExportService.shareStoryWithLink(currentStory, deepLink);
       } catch (error) {
         console.error('Error sharing:', error);
         addToast('Erreur lors du partage', 'error');
@@ -475,6 +473,14 @@ export default function StoryDetailScreen() {
           if (timerExpired || currentStory.status === 'completed') {
             return (
               <View>
+                <View style={styles.actionsContainer}>
+                  <Button
+                    label="Lire l’histoire"
+                    onPress={() => router.push((`/(app)/story/${id}/read`) as any)}
+                    variant="primary"
+                  />
+                </View>
+
                 <View style={styles.actionBarTop}>
                   <TouchableOpacity
                     style={styles.actionButton}

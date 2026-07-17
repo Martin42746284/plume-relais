@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Modal,
   Image,
   ActivityIndicator,
 } from 'react-native';
@@ -30,6 +29,7 @@ export default function CreateStoryScreen() {
   const [maxContributions, setMaxContributions] = useState('10');
   const [totalDuration, setTotalDuration] = useState('3600');
   const [displayMode, setDisplayMode] = useState<'full' | 'blind'>('full');
+  const [openSelect, setOpenSelect] = useState<'visibility' | 'displayMode' | null>(null);
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { uploading, selectAndUpload } = useImageUpload();
@@ -174,84 +174,80 @@ export default function CreateStoryScreen() {
             <Text style={styles.label}>Visibility</Text>
             <TouchableOpacity
               style={[styles.selectButton, !loading && styles.selectButtonActive]}
+              onPress={() => setOpenSelect('visibility')}
               disabled={loading}
+              activeOpacity={0.8}
             >
               <Text style={styles.selectText}>
                 {visibility === 'public' ? 'Public' : 'Private'}
               </Text>
+              <Text style={styles.chevron}>⌄</Text>
             </TouchableOpacity>
-            <View style={styles.optionsContainer}>
-              <TouchableOpacity
-                style={styles.option}
-                onPress={() => setVisibility('public')}
-                disabled={loading}
-              >
-                <Text
-                  style={[
-                    styles.optionText,
-                    visibility === 'public' && styles.optionTextSelected,
-                  ]}
-                >
-                  Public
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.option}
-                onPress={() => setVisibility('private')}
-                disabled={loading}
-              >
-                <Text
-                  style={[
-                    styles.optionText,
-                    visibility === 'private' && styles.optionTextSelected,
-                  ]}
-                >
-                  Private
-                </Text>
-              </TouchableOpacity>
-            </View>
+            {openSelect === 'visibility' && (
+              <View style={styles.dropdown}>
+                {[
+                  { value: 'public', label: 'Public' },
+                  { value: 'private', label: 'Private' },
+                ].map((option) => {
+                  const selected = visibility === option.value;
+                  return (
+                    <TouchableOpacity
+                      key={option.value}
+                      style={[styles.dropdownOption, selected && styles.dropdownOptionSelected]}
+                      onPress={() => {
+                        setVisibility(option.value as 'public' | 'private');
+                        setOpenSelect(null);
+                      }}
+                    >
+                      <Text style={[styles.optionText, selected && styles.optionTextSelected]}>
+                        {option.label}
+                      </Text>
+                      {selected ? <Text style={styles.checkmark}>✓</Text> : null}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
           </View>
 
           <View style={[styles.field, styles.fieldHalf]}>
             <Text style={styles.label}>Display Mode</Text>
             <TouchableOpacity
               style={[styles.selectButton, !loading && styles.selectButtonActive]}
+              onPress={() => setOpenSelect('displayMode')}
               disabled={loading}
+              activeOpacity={0.8}
             >
               <Text style={styles.selectText}>
                 {displayMode === 'full' ? 'Full' : 'Blind'}
               </Text>
+              <Text style={styles.chevron}>⌄</Text>
             </TouchableOpacity>
-            <View style={styles.optionsContainer}>
-              <TouchableOpacity
-                style={styles.option}
-                onPress={() => setDisplayMode('full')}
-                disabled={loading}
-              >
-                <Text
-                  style={[
-                    styles.optionText,
-                    displayMode === 'full' && styles.optionTextSelected,
-                  ]}
-                >
-                  Full
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.option}
-                onPress={() => setDisplayMode('blind')}
-                disabled={loading}
-              >
-                <Text
-                  style={[
-                    styles.optionText,
-                    displayMode === 'blind' && styles.optionTextSelected,
-                  ]}
-                >
-                  Blind
-                </Text>
-              </TouchableOpacity>
-            </View>
+            {openSelect === 'displayMode' && (
+              <View style={styles.dropdown}>
+                {[
+                  { value: 'full', label: 'Full' },
+                  { value: 'blind', label: 'Blind' },
+                ].map((option) => {
+                  const selected = displayMode === option.value;
+                  return (
+                    <TouchableOpacity
+                      key={option.value}
+                      style={[styles.dropdownOption, selected && styles.dropdownOptionSelected]}
+                      onPress={() => {
+                        setDisplayMode(option.value as 'full' | 'blind');
+                        setOpenSelect(null);
+                      }}
+                    >
+                      <Text style={[styles.optionText, selected && styles.optionTextSelected]}>
+                        {option.label}
+                      </Text>
+                      {selected ? <Text style={styles.checkmark}>✓</Text> : null}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
           </View>
         </View>
 
@@ -341,13 +337,43 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   selectButtonActive: {
     borderColor: colors.primary,
   },
   selectText: {
+    flex: 1,
     fontSize: typography.fontSize.base,
     color: colors.neutral[900],
+  },
+  chevron: {
+    fontSize: typography.fontSize.lg,
+    color: colors.neutral[500],
+  },
+  dropdown: {
+    marginTop: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.neutral.white,
+    overflow: 'hidden',
+    zIndex: 10,
+  },
+  dropdownOption: {
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  dropdownOptionSelected: {
+    backgroundColor: colors.primaryLight,
+  },
+  checkmark: {
+    color: colors.primary,
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
   },
   optionsContainer: {
     marginTop: spacing.sm,

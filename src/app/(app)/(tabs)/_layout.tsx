@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
-import { View, StyleSheet } from 'react-native';
-import { colors, spacing, typography, borderRadius, shadows } from '../../../styles/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { colors, spacing, typography, shadows } from '../../../styles/theme';
 
 export default function TabsLayout() {
   return (
@@ -13,22 +13,20 @@ export default function TabsLayout() {
           backgroundColor: colors.neutral.white,
           borderTopWidth: 1,
           borderTopColor: colors.neutral[200],
-          paddingVertical: spacing.md,
-          paddingHorizontal: spacing.lg,
-          paddingBottom: spacing.lg,
-          height: 80,
+          paddingTop: spacing.sm,
+          paddingBottom: spacing.sm,
+          height: 64,
           ...shadows.md,
         },
         tabBarLabelStyle: {
-          fontSize: typography.fontSize.sm,
-          fontWeight: typography.fontWeight.bold,
-          marginTop: spacing.xs,
-          letterSpacing: 0.3,
+          fontSize: typography.fontSize.xs,
+          fontWeight: typography.fontWeight.semibold,
+          marginTop: 2,
         },
         tabBarItemStyle: {
-          paddingVertical: spacing.sm,
-          borderRadius: borderRadius.lg,
+          paddingVertical: 0,
         },
+        tabBarHideOnKeyboard: true,
       }}
     >
       <Tabs.Screen
@@ -36,6 +34,7 @@ export default function TabsLayout() {
         options={{
           title: 'Accueil',
           tabBarLabel: 'Accueil',
+          tabBarIcon: ({ color, size }: { color: string; size: number }) => <Ionicons name="home-outline" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
@@ -43,6 +42,7 @@ export default function TabsLayout() {
         options={{
           title: 'Stories',
           tabBarLabel: 'Stories',
+          tabBarIcon: ({ color, size }: { color: string; size: number }) => <Ionicons name="book-outline" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
@@ -50,6 +50,7 @@ export default function TabsLayout() {
         options={{
           title: 'Profil',
           tabBarLabel: 'Profil',
+          tabBarIcon: ({ color, size }: { color: string; size: number }) => <Ionicons name="person-outline" color={color} size={size} />,
         }}
       />
     </Tabs>
